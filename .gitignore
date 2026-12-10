@@ -1,0 +1,36 @@
+# Build artifacts
+/build/
+/dist/
+/tmp/
+/*.iso
+/*.img
+/*.efi
+/*.elf
+/*.o
+/*.d
+/*.map
+/*.log
+
+# Toolchain / local downloads
+/tools/ovmf/
+/tools/limine/
+/.cache/
+
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+
+# Test outputs
+/tests/out/
+
+# Local notes (keep docs/ tracked)
+# (none)
