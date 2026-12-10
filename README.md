@@ -14,9 +14,9 @@ verified are described as complete.
 
 ## Current status
 
-- **Phase:** Phase 0 — Project Discovery and Engineering Foundation (in progress at time of this snapshot)
-- **Kernel:** minimal freestanding x86_64 skeleton (builds; not yet a verified bootable OS)
-- **Boot:** Limine/UEFI boot path planned and partially scaffolded (not verified in QEMU in this environment)
+- **Phase:** Phase 1 — Bootloader and Kernel Entry (in progress; image pipeline built, QEMU runtime verification blocked)
+- **Kernel:** minimal freestanding x86_64 skeleton (builds, links, ELF-verified)
+- **Boot:** Limine v8 UEFI boot path implemented in code; real bootable GPT+FAT32 image builds (not yet runtime-verified in QEMU in this environment)
 - **User space:** not started
 - **Persistent storage:** not started
 - **Networking:** not started

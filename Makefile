@@ -281,26 +281,12 @@ run-headless: image
 
 .PHONY: qemu-smoke
 qemu-smoke: image
-	@if ! command -v $(QEMU) >/dev/null 2>&1; then \
-		echo "SKIP: $(QEMU) not found (B-001)."; exit 2; \
-	fi
-	@if [ ! -f "$(OVMF)" ]; then \
-		echo "SKIP: OVMF not found (B-002)."; exit 2; \
-	fi
-	@echo "Running QEMU smoke test..."
-	@mkdir -p $(BUILD_DIR)
-	@timeout 20s $(QEMU) \
-		-machine q35 \
-		-m $(QEMU_MEM) \
-		-display none \
-		-no-reboot \
-		-serial file:$(BUILD_DIR)/serial.log \
-		-drive if=pflash,format=raw,readonly=on,file=$(OVMF) \
-		-drive format=raw,file=$(IMAGE) || true
-	@echo "--- serial log ---"
-	@cat $(BUILD_DIR)/serial.log
-	@echo "------------------"
-	@grep -q "MYOS: boot ok" $(BUILD_DIR)/serial.log && echo "SMOKE TEST PASS" || (echo "SMOKE TEST FAIL: boot marker not found"; exit 1)
+	@$(PYTHON) tests/integration/qemu_smoke.py \
+		--qemu $(QEMU) \
+		--image $(IMAGE) \
+		--ovmf $(OVMF) \
+		--serial-log $(BUILD_DIR)/serial.log \
+		--timeout 20
 
 # -----------------------------
 # Toolchain status

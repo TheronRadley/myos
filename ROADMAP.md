@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 1 (Bootloader and Kernel Entry) — next to execute
+- **Active phase:** Phase 1 (Bootloader and Kernel Entry) — in development (runtime boot verification blocked by missing QEMU/OVMF)
 - **Last completed phase:** Phase 0 — VERIFIED (foundation scope; see limitations)
-- **Repository state:** builds a minimal freestanding x86_64 kernel ELF; host-side tests pass; no QEMU boot verification yet (QEMU not available in the current environment).
+- **Repository state:** builds a minimal freestanding x86_64 kernel ELF; host-side + image-builder tests pass; real bootable GPT+FAT32 UEFI image builds with Limine v8.x-binary; QEMU boot not yet runtime-verified in this environment (no `qemu-system-x86_64`/OVMF).
 
 ## Phase plan
 
@@ -53,27 +53,29 @@ Known blockers carried forward:
 - `nasm` not installed; x86_64 assembly uses GNU `as` (GAS) syntax, which is fully capable.
 
 ### Phase 1 — Bootloader and Kernel Entry
-**Status:** IN DEVELOPMENT (skeleton present; not verified)
+**Status:** IN DEVELOPMENT (code + image pipeline complete; QEMU boot verification blocked)
 
 Scope:
-- [x] Limine bootloader integration scaffold (config + image builder)
+- [x] Limine bootloader integration (v8.x-binary fetched from GitHub; `BOOTX64.EFI` confirmed present)
 - [x] UEFI boot image layout (GPT + FAT32 ESP, pure Python builder)
-- [x] Kernel entry point (GAS, `_start`)
-- [x] Freestanding kernel linker script (higher-half, ELF64)
-- [x] Limine boot protocol request/response structures (C)
-- [x] Early serial output (COM1)
-- [x] Early framebuffer console output (basic)
-- [x] Early kernel logging
-- [x] Early panic handler
+- [x] Kernel entry point (GAS, `_start`, own stack)
+- [x] Freestanding kernel linker script (higher-half, ELF64, writable limine requests segment)
+- [x] Limine v8 boot protocol requests/responses (base rev, framebuffer, memmap, HHDM, kernel addr, bootloader info)
+- [x] Early serial output (COM1, 16550, polled; bounded TX timeout)
+- [x] Early framebuffer console output (8x8 font, 32/24bpp RGB check)
+- [x] Early kernel logging (serial + console)
+- [x] Early panic handler (serial + console + halt)
 - [x] Boot information capture (memory map, framebuffer, HHDM, kernel address)
-- [x] Boot diagnostics printing
-- [x] Bootable image generation (`make image`)
-- [x] QEMU run script (`make run`) — requires QEMU/OVMF
-- [ ] Boot in QEMU via UEFI + Limine (**BLOCKED**: no QEMU/OVMF in environment)
+- [x] Boot diagnostics printing (bootloader, kernel addr, HHDM, memory map, totals)
+- [x] Bootable image generation (`make image`) — VERIFIED (image built with real Limine BOOTX64.EFI; FAT32 contents inspected; kernel SHA256 matches build)
+- [x] QEMU run script (`make run` / `make run-headless`) — requires QEMU/OVMF
+- [x] QEMU smoke test script (`tests/integration/qemu_smoke.py` + `make qemu-smoke`) — ready; skips gracefully when QEMU/OVMF missing
+- [ ] Boot in QEMU via UEFI + Limine (**BLOCKED**: no `qemu-system-x86_64`/OVMF in environment)
 - [ ] Verify diagnostic output in QEMU (**BLOCKED**)
 - [ ] Invalid boot configuration tests (**BLOCKED**)
 
 Acceptance criteria (phase): OS boots in QEMU through UEFI, enters the actual kernel, reads boot information, and prints verifiable diagnostic output.
+Current blocker: B-001/B-002. Runtime evidence is required before marking VERIFIED.
 
 ### Phase 2 — CPU Architecture and Interrupts
 **Status:** NOT STARTED

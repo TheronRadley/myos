@@ -74,3 +74,39 @@ make ovmf
 make image
 make run-headless
 ```
+
+## 2026-12-10 — Phase 1 (Bootloader and Kernel Entry) — in-progress work
+
+### Session context
+- Branch: `arena/31bfd976-myos`
+- Starting point: Phase 0 commit `47483de` (foundation + kernel skeleton present)
+
+### What was done
+- Fetched Limine v8.x-binary from GitHub (`make limine`) — confirmed real boot files present (`BOOTX64.EFI` 249856 bytes, `limine-bios.sys`, etc.).
+- Built a real bootable image (`make image`) with:
+  - `EFI/BOOT/BOOTX64.EFI` (Limine v8 UEFI loader)
+  - `boot/limine/kernel.elf` (MyOS kernel)
+  - `limine.cfg` copied to `boot/limine/`, `EFI/BOOT/`, and ESP root
+- Verified image contents by parsing GPT+FAT32 structures: all expected files present; kernel SHA256 in image matches `build/kernel.elf`.
+- Added QEMU smoke test script `tests/integration/qemu_smoke.py` and wired `make qemu-smoke` to use it (polls serial log for `MYOS: boot ok`, graceful SKIP when QEMU/OVMF missing).
+- Hardened serial driver: bounded TX wait timeout (prevents infinite hang on missing/broken UART); disables serial output after timeout.
+- Hardened framebuffer init: rejects non-RGB framebuffer memory model.
+
+### Build/test results
+- `make clean && make` — PASS.
+- `make test` — PASS (32 cases, 4124 assertions, 0 failures; includes image builder test).
+- `make limine` — PASS (cloned v8.x-binary, built limine host tool).
+- `make image` — PASS (64 MiB GPT+FAT32 image produced; contents verified).
+- `make qemu-smoke` — SKIP (no `qemu-system-x86_64` in environment; blocker B-001).
+
+### Known limitations / blockers
+- B-001: no `qemu-system-x86_64` in this environment; cannot install from apt (mirrors not in allowed hosts) and no suitable static binary found on allowed hosts.
+- B-002: no OVMF firmware locally.
+- Phase 1 acceptance criterion requires actual QEMU UEFI boot evidence; cannot be marked VERIFIED until boot log is captured.
+
+### Next steps
+1. Run `make qemu-smoke` on a host with `qemu-system-x86_64` + OVMF (and Limine files).
+2. Capture serial log showing `MYOS: boot ok` and memory-map diagnostics.
+3. Fix any runtime boot issues discovered.
+4. Add negative/invalid-config boot test cases (bad config path / missing kernel) where practical.
+5. Mark Phase 1 VERIFIED only with runtime evidence, then start Phase 2 (GDT/IDT/exceptions/IRQs).

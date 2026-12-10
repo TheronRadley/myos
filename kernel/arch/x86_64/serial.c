@@ -63,22 +63,38 @@ static int serial_tx_ready(uint16_t port) {
     return (inb((uint16_t)(port + REG_LSR)) & LSR_TX_EMPTY) != 0;
 }
 
+static int serial_tx_wait(uint16_t port) {
+    /* Bounded spin to avoid hanging forever on missing/broken UART hardware.
+     * The limit is arbitrary but large enough for a real 16550 at 115200 baud. */
+    for (uint32_t i = 0; i < 100000u; i++) {
+        if (serial_tx_ready(port)) {
+            return 1;
+        }
+        __asm__ volatile ("pause");
+    }
+    return 0;
+}
+
+static void serial_put_raw(uint16_t port, uint8_t value) {
+    if (!serial_tx_wait(port)) {
+        /* UART appears stuck; disable further serial output to avoid hanging. */
+        g_serial_initialized = 0;
+        return;
+    }
+    outb((uint16_t)(port + REG_DATA), value);
+}
+
 void serial_putc(uint16_t port, char c) {
     if (!g_serial_initialized) {
         return;
     }
-    /* Spin until transmit buffer is empty. This is fine for early boot;
-     * a timeout/fallback will be added with the full driver. */
-    while (!serial_tx_ready(port)) {
-        __asm__ volatile ("pause");
-    }
     if (c == '\n') {
-        outb((uint16_t)(port + REG_DATA), '\r');
-        while (!serial_tx_ready(port)) {
-            __asm__ volatile ("pause");
+        serial_put_raw(port, '\r');
+        if (!g_serial_initialized) {
+            return;
         }
     }
-    outb((uint16_t)(port + REG_DATA), (uint8_t)c);
+    serial_put_raw(port, (uint8_t)c);
 }
 
 void serial_write(uint16_t port, const char *s) {
@@ -87,20 +103,19 @@ void serial_write(uint16_t port, const char *s) {
     }
     for (size_t i = 0; s[i] != '\0'; i++) {
         serial_putc(port, s[i]);
+        if (!g_serial_initialized) {
+            return;
+        }
     }
 }
 
 void serial_write_bytes(uint16_t port, const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
     for (size_t i = 0; i < len; i++) {
-        /* Raw bytes: do not translate '\n'. */
         if (!g_serial_initialized) {
             return;
         }
-        while (!serial_tx_ready(port)) {
-            __asm__ volatile ("pause");
-        }
-        outb((uint16_t)(port + REG_DATA), p[i]);
+        serial_put_raw(port, p[i]);
     }
 }
 

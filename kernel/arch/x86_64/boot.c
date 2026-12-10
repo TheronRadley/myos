@@ -287,6 +287,12 @@ static void init_console_from_limine(void) {
         return;
     }
 
+    /* Only RGB framebuffers are supported by the early console. */
+    if (lfb->memory_model != LIMINE_FRAMEBUFFER_RGB) {
+        console_init(NULL);
+        return;
+    }
+
     fb.addr = lfb->address;
     fb.width = lfb->width;
     fb.height = lfb->height;

@@ -25,3 +25,18 @@ Added:
 Known limitations:
 - No QEMU/OVMF in the current environment; boot has not been runtime-verified.
 - Kernel is a Phase 1 skeleton only (no interrupts, PMM, scheduler, syscalls, FS).
+
+### Phase 1 - Bootloader and Kernel Entry (2026-12-10, in progress)
+
+Added:
+- Fetched Limine v8.x-binary boot files (real `BOOTX64.EFI`).
+- Built real bootable GPT+FAT32 UEFI disk image with Limine + kernel + config.
+- QEMU smoke test script (`tests/integration/qemu_smoke.py`) and `make qemu-smoke`.
+- Image-content verification (FAT32 walk + kernel SHA256 match).
+
+Changed:
+- Serial driver now uses bounded TX wait to avoid infinite hang on broken/missing UART.
+- Framebuffer init rejects non-RGB framebuffer memory models.
+
+Blocked:
+- QEMU/OVMF runtime boot verification (no `qemu-system-x86_64`/OVMF in environment).
