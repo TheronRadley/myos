@@ -218,6 +218,8 @@ Completed groundwork:
 - [x] Minimal in-memory VFS/ramfs core (`kernel/core/vfs.c`, `kernel/include/kernel/vfs.h`): root mount, mkdir/create/lookup/read/write/readdir/unlink/stat, FD-style open/close/read/write/seek/stat
 - [x] Boot-time ramfs seed (`/bin`, `/etc`, `/dev`, `/tmp`, `/etc/motd`) and debug `ls` command
 - [x] Host-side VFS unit test (`tests/host/test_vfs.c`) — PASS
+- [x] Minimal FAT32 read-only groundwork (`kernel/core/fat32.c`, `kernel/include/kernel/fat32.h`): mount BPB parse, root/dir lookup, file read by cluster chain (8.3 names, no LFN/write) — host-tested
+- [x] Host-side FAT32 unit test (`tests/host/test_fat32.c`) — PASS
 
 Pending:
 - [ ] Real VFS mount table / node ops abstraction for multiple FS backends

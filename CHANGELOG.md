@@ -26,10 +26,13 @@ Added:
 - Minimal in-memory VFS/ramfs (`kernel/include/kernel/vfs.h`, `kernel/core/vfs.c`): root filesystem, mkdir/create/lookup/read/write/readdir/unlink/stat, and FD-style open/close/read/write/seek.
 - Boot-time ramfs seed (`/bin`, `/etc`, `/dev`, `/tmp`, `/etc/motd`) and `ls` debug command in kernel prompt.
 - Host-side VFS test (`tests/host/test_vfs.c`) covering init/mkdir/lookup/read-write/FD/readdir/stat/unlink.
+- FAT32 read-only groundwork (`kernel/include/kernel/fat32.h`, `kernel/core/fat32.c`): mount/parse BPB, iterate root dir, path lookup, file read over cluster chain (8.3 names only, read-only).
+- Host-side FAT32 test (`tests/host/test_fat32.c`) with in-memory FAT32 image (mount/root/read/nested path).
+- Debug prompt gained basic arg parsing and ramfs commands (`ls [path]`, `cat`, `echo`, `mkdir`, `touch`).
 
 Known limitations / verification:
-- Host build + host tests pass (including `test_vfs`).
-- No QEMU runtime confirmation in this sandbox for the boot-time ramfs/`ls` command.
+- Host build + host tests pass (including `test_vfs`, `test_fat32`).
+- No QEMU runtime confirmation in this sandbox for boot-time ramfs/`ls`/FAT32 runtime path.
 - Host build + host tests pass (`make clean && make -j4 && make test`) in this environment.
 - No QEMU/OVMF available here; the console interleaving fix and new scheduler/process groundwork are **not QEMU-verified** in this session.
 
