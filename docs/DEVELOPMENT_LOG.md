@@ -536,3 +536,19 @@ Key serial evidence (user-provided):
 
 ### Notes / pending
 - QEMU runtime verification pending (manual): confirm prompt appears, commands work, and `reboot` resets via FADT/8042 fallback.
+
+## 2026-12-11 — Kernel debug prompt QEMU verification (partial, user-provided evidence)
+
+### Evidence
+- User booted BIOS/SeaBIOS QEMU (`make run-bios-blk`) and interacted with the prompt.
+
+Observed:
+- `myos>` prompt appeared.
+- `help` listed commands.
+- `clear` worked.
+- `uptime` -> `uptime: 57.25 s (5725 ticks @ 100Hz)`.
+- `mem` -> PMM/heap stats (`total=1048576 frames (4096 MiB) free=64451 (251 MiB) used=984125 (3844 MiB)`, heap totals shown).
+
+### Status
+- Kernel debug prompt is **QEMU-verified (partial)**.
+- Not manually exercised in this run: `pci`/`lspci`, `lsdev`, `ticks` (explicit command), `reboot` (ACPI reset path), `halt` command (ESC halt was used previously).

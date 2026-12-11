@@ -155,7 +155,7 @@ Future additions:
 | QEMU virtio-blk smoke (`MYOS: block ok`) | integration | PASS (user-run QEMU BIOS/SeaBIOS with virtio-blk test disk, 2026-12-11; not reproducible in sandbox) |
 | QEMU HPET/MCFG/ECAM boot evidence | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, ECAM enabled, PCI/virtio-blk/phase4 markers still ok; not reproducible in sandbox) |
 | QEMU FADT/PM-timer boot evidence | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive with virtio-blk disk, 2026-12-11; FADT parsed, PM timer counter advancing, block/phase4 markers still ok; not reproducible in sandbox) |
-| QEMU kernel debug prompt / ACPI reset | integration (manual) | NOT RUN in sandbox (pending user QEMU verification; type `help`, `mem`, `pci`, `lsdev`, `ticks`, `reboot`) |
+| QEMU kernel debug prompt / ACPI reset | integration (manual) | PARTIAL PASS (user-run QEMU BIOS/SeaBIOS, 2026-12-11: `help`, `clear`, `uptime`, `mem` observed working; `reboot`/`pci`/`lsdev`/`ticks` not manually exercised) |
 
 ## Environment limitations (Phase 0 audit)
 

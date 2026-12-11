@@ -189,11 +189,14 @@ Verified (user-run QEMU, 2026-12-11):
 Pending:
 - Remaining Phase 4 scope (USB/network architecture, HPET timer programming / broader ACPI use such as reset action / AML/power management).
 
-### Phase 4 - Kernel debug prompt + ACPI reset helper (2026-12-12, implemented/host-tested; QEMU pending)
+### Phase 4 - Kernel debug prompt + ACPI reset helper (2026-12-12, QEMU-verified prompt / reset path pending manual test)
 
 Added:
-- Minimal kernel-mode debug prompt after boot (`help/clear/ticks/uptime/mem/pci/lsdev/reboot/halt`; ESC halts). This is a debug monitor, not the Phase 8 user-space shell.
+- Minimal kernel-mode debug prompt after boot (`help/clear/ticks/uptime/mem/pci/lsdev/lspci/reboot/halt`; ESC halts). This is a debug monitor, not the Phase 8 user-space shell.
 - `acpi_reset()` helper using FADT reset register (I/O or MMIO) with 8042/triple-fault fallback.
 
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11):
+- Prompt appeared (`myos>`), commands worked: `help`, `clear`, `uptime` (`57.25 s, 5725 ticks @ 100Hz`), `mem` (PMM/heap stats shown).
+
 Pending:
-- QEMU runtime verification of debug prompt commands and ACPI reset path.
+- Manual QEMU verification of `reboot` command / ACPI reset path and remaining commands (`pci`/`lsdev`/`ticks`).
