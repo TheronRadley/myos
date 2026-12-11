@@ -20,6 +20,7 @@ TEST_BUILD_DIR  := $(BUILD_DIR)/tests/host
 KERNEL_ELF      := $(BUILD_DIR)/kernel.elf
 KERNEL_MAP      := $(BUILD_DIR)/kernel.map
 IMAGE           := $(DIST_DIR)/myos.img
+BLK_IMAGE       ?= $(BUILD_DIR)/test-blk.img
 
 LIMINE_DIR      ?= tools/limine
 LIMINE_BRANCH   := v8.x-binary
@@ -87,8 +88,12 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/rtc.c \
 	kernel/arch/x86_64/pci.c \
 	kernel/arch/x86_64/acpi.c \
+	kernel/arch/x86_64/virtio_blk.c \
 	kernel/mm/pmm.c \
 	kernel/mm/heap.c \
+	kernel/core/device.c \
+	kernel/core/block.c \
+	kernel/core/sched.c \
 	kernel/lib/string.c \
 	kernel/lib/printf.c
 
@@ -107,7 +112,11 @@ HOST_TEST_SRCS := \
 	tests/host/test_console.c \
 	tests/host/test_printf.c \
 	tests/host/test_pmm.c \
-	tests/host/test_vga_text.c
+	tests/host/test_vga_text.c \
+	tests/host/test_device.c \
+	tests/host/test_madt.c \
+	tests/host/test_acpi_tables.c \
+	tests/host/test_block.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -184,6 +193,22 @@ $(TEST_BUILD_DIR)/test_pmm: tests/host/test_pmm.c kernel/mm/pmm.c
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_vga_text: tests/host/test_vga_text.c kernel/arch/x86_64/vga_text.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_device: tests/host/test_device.c kernel/core/device.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_madt: tests/host/test_madt.c kernel/arch/x86_64/acpi.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_acpi_tables: tests/host/test_acpi_tables.c kernel/arch/x86_64/acpi.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_block: tests/host/test_block.c kernel/core/block.c kernel/lib/string.c kernel/lib/printf.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
@@ -353,6 +378,39 @@ run-bios-headless: image
 		-serial stdio \
 		-drive format=raw,file=$(IMAGE)
 
+.PHONY: blk-disk
+blk-disk:
+	@mkdir -p $(BUILD_DIR)
+	@$(PYTHON) -c "import os; p='$(BLK_IMAGE)'; b=bytearray(1024*1024); b[510]=0x55; b[511]=0xAA; b[0:8]=b'MYOSBLK!'; open(p,'wb').write(b); print('Created', p, '('+str(len(b))+' bytes)')"
+
+.PHONY: run-bios-blk
+run-bios-blk: image blk-disk
+	@if ! command -v $(QEMU) >/dev/null 2>&1; then \
+		echo "ERROR: $(QEMU) not found."; exit 1; \
+	fi
+	$(QEMU) \
+		-machine q35 \
+		-m $(QEMU_MEM) \
+		-serial stdio \
+		-drive format=raw,file=$(IMAGE) \
+		-drive if=none,id=vd0,format=raw,file=$(BLK_IMAGE) \
+		-device virtio-blk-pci,drive=vd0,disable-modern=on
+
+.PHONY: run-bios-blk-headless
+run-bios-blk-headless: image blk-disk
+	@if ! command -v $(QEMU) >/dev/null 2>&1; then \
+		echo "ERROR: $(QEMU) not found."; exit 1; \
+	fi
+	$(QEMU) \
+		-machine q35 \
+		-m $(QEMU_MEM) \
+		-display none \
+		-no-reboot \
+		-serial stdio \
+		-drive format=raw,file=$(IMAGE) \
+		-drive if=none,id=vd0,format=raw,file=$(BLK_IMAGE) \
+		-device virtio-blk-pci,drive=vd0,disable-modern=on
+
 .PHONY: qemu-smoke
 qemu-smoke: image
 	@$(PYTHON) tests/integration/qemu_smoke.py \
@@ -361,6 +419,17 @@ qemu-smoke: image
 		--ovmf $(OVMF) \
 		--serial-log $(BUILD_DIR)/serial.log \
 		--timeout 20
+
+.PHONY: qemu-smoke-blk
+qemu-smoke-blk: image blk-disk
+	@$(PYTHON) tests/integration/qemu_smoke.py \
+		--qemu $(QEMU) \
+		--image $(IMAGE) \
+		--ovmf $(OVMF) \
+		--serial-log $(BUILD_DIR)/serial.log \
+		--timeout 20 \
+		--blk-image $(BLK_IMAGE) \
+		--marker "MYOS: block ok"
 
 # -----------------------------
 # Toolchain status
@@ -403,6 +472,9 @@ help:
 	@echo "  make ovmf            Fetch OVMF firmware for QEMU"
 	@echo "  make run             Boot in QEMU (GUI/serial)"
 	@echo "  make run-headless    Boot in QEMU (serial only)"
+	@echo "  make run-bios        Boot in QEMU via BIOS/SeaBIOS (VGA text visible)"
+	@echo "  make run-bios-blk    Boot BIOS + attach virtio-blk test disk"
+	@echo "  make blk-disk        Create a small virtio-blk test disk image"
 	@echo "  make qemu-smoke      Boot in QEMU and check boot marker"
 	@echo "  make toolchain       Show tool/dependency status"
 	@echo "  make clean           Remove build artifacts"

@@ -322,3 +322,277 @@ Key serial evidence (user-provided):
 - Phase 4 baseline slice is **QEMU-verified** on BIOS/SeaBIOS (serial marker + user-confirmed VGA text display).
 - UEFI/OVMF was not re-smoked on this exact commit (no known regression; framebuffer console path unchanged).
 - Remaining Phase 4 scope still pending: formal device/driver registry/model, block-device interface, USB/network architecture, fuller ACPI/MADT/HPET use, interactive keyboard runtime evidence.
+
+## 2026-12-11 — Phase 4 slice: MADT/APIC routing + device registry + keyboard echo (implemented, QEMU pending)
+
+### Session context
+- Branch: `arena/ae924361-myos` (active), branched from `ecef137` (main, includes merged PR #5 / Phase 4 baseline slice).
+- Starting point: Phase 4 baseline slice QEMU-verified (BIOS/SeaBIOS, `MYOS: phase4 ok`).
+
+### What was done
+- ACPI/MADT:
+  - Extended `kernel/include/kernel/acpi.h` and `kernel/arch/x86_64/acpi.c` with MADT structures and parsing (`madt_parse`, `acpi_parse_madt`).
+  - Parses LAPIC address, LAPIC CPU entries, IOAPIC entries, and Interrupt Source Override (ISO) entries.
+  - Added `madt_irq_to_gsi()` for ISA IRQ -> GSI/flags resolution (identity fallback when no ISO).
+- LAPIC/IOAPIC routing groundwork:
+  - Reworked LAPIC (`kernel/arch/x86_64/apic.c`, `kernel/include/kernel/apic.h`) to support physical-address override and MMIO enable (`lapic_enable`), SVR/TPR setup, LAPIC ID read, and LAPIC EOI.
+  - Reworked IOAPIC (`kernel/arch/x86_64/ioapic.c`, `kernel/include/kernel/ioapic.h`) to initialize from MADT IOAPIC info, read version/max redirs, mask entries, program redirection entries, and route ISA IRQs with ISO polarity/trigger flags.
+  - `isr_dispatch` now sends LAPIC EOI when LAPIC routing is enabled, otherwise PIC EOI.
+  - Phase 4 boot path (`kernel/arch/x86_64/boot.c`) parses MADT; when an IOAPIC is available it enables LAPIC, programs IOAPIC routes for PIT IRQ0 and keyboard IRQ1, then disables PIC. Falls back to legacy PIC routing when MADT/IOAPIC is unavailable.
+  - `keyboard_init` no longer unmasks PIC IRQ1 when IOAPIC routing is active.
+- Device registry:
+  - Added minimal registry (`kernel/include/kernel/device.h`, `kernel/core/device.c`) with register/get/dump/type-name helpers.
+  - Phase 4 registers ACPI/PIC-or-LAPIC+IOAPIC/PCI/RTC/keyboard/COM1/console/PIT devices for diagnostics.
+- Keyboard interactive proof:
+  - Added `keyboard_echo_loop()` after `MYOS: phase4 ok`: enables interrupts, waits for IRQs (`hlt`), echoes PS/2 keypresses to VGA/serial, ESC halts. Intended for graphical QEMU manual proof.
+
+### Tests/build
+- `make clean && make -j4` — PASS.
+- `make test` — PASS (existing host tests + image builder + new `test_madt` and `test_device`).
+
+### Not verified (honest)
+- No QEMU runtime verification in this sandbox (no `qemu-system-x86_64`/OVMF/KVM).
+- IOAPIC+LAPIC routing path not runtime-verified (especially PIT IRQ0 override -> GSI2 on QEMU q35, keyboard IRQ1 routing, LAPIC EOI behavior).
+- Interactive keyboard echo not runtime-verified (requires graphical QEMU keypress).
+- The smoke marker `MYOS: phase4 ok` is still printed before the echo loop, so existing smoke tests should remain compatible, but this was not runtime-confirmed.
+
+### Next steps
+1. Run BIOS smoke: `python3 tests/integration/qemu_smoke.py --image dist/myos.img --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"` (or the UEFI smoke command) and confirm the log shows MADT parsing, IOAPIC/LAPIC routing, and the existing `MYOS: phase4 ok` marker.
+2. Run graphical QEMU (`make run-bios` or `make run`) and type keys to confirm `[kbd] Interactive keyboard echo` shows characters on VGA/serial; press ESC to halt.
+3. If PIT/keyboard IRQs stop firing under IOAPIC routing, debug GSI override/redirection/EOI path before claiming verification.
+4. Continue Phase 4 with a block-device interface + first QEMU-friendly block driver (virtio-blk or ATA PIO) for Phase 6 filesystem groundwork.
+
+## 2026-12-11 — Phase 4 MADT/APIC routing + keyboard echo QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran the OVMF/UEFI smoke test on WSL2/Windows 11:
+  - `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"`
+  - Result: `SMOKE TEST PASS: marker found: MYOS: phase4 ok` (`phase2 marker found: MYOS: phase2 ok`).
+- User then ran BIOS/SeaBIOS graphical boot (`make run-bios`) and typed into the QEMU window.
+
+Key serial evidence (user-provided):
+- ACPI/MADT: `RSDP found rev=0 oem='BOCHS '`, `RSDT has 5 table(s): FACP APIC HPET MCFG WAET`, `MADT: lapic=0xfee00000 flags=0x1 ioapics=1 isos=5 lapics=1`, ISO `irq=0 -> gsi=2 flags=0x0`.
+- APIC/IOAPIC routing: `LAPIC enabled (id=0 svr=0x1ff)`, `IOAPIC ready phys=0xfec00000 ... max_redir=23`, `route gsi=2 -> vec=0x20 ... unmasked` (PIT), `using IOAPIC+LAPIC routing (PIC disabled)`, `route gsi=1 -> vec=0x21 ... unmasked` (keyboard).
+- Device registry: 9 devices registered (acpi, lapic, ioapic, pci, rtc, keyboard, com1, console, pit).
+- Phase 4 checks: PCI 6 devices, RTC read ok, keyboard initialized (`irq_count=0` at selftest), `MYOS: phase4 ok`.
+- Interactive keyboard proof: echo prompt shown and user-typed input echoed in serial log (`hellos` then Enter produced new prompt), confirming PS/2 keypress delivery via IOAPIC-routed IRQ1.
+
+### Status
+- MADT/APIC routing + device registry + keyboard echo slice is **QEMU-verified** (OVMF smoke + BIOS interactive).
+- Remaining Phase 4 scope still pending: block-device interface, USB/network architecture, broader ACPI table use beyond MADT.
+
+## 2026-12-12 — Phase 4 slice: block-device interface + virtio-blk (implemented, QEMU pending)
+
+### Session context
+- Branch: `arena/ae924361-myos` (active), branched from `ecef137` (main).
+- Starting point: MADT/APIC routing + keyboard echo slice QEMU-verified.
+
+### What was done
+- Block interface:
+  - Added `kernel/include/kernel/block.h` and `kernel/core/block.c` (minimal fixed-size block-device registry; read/write with bounds validation; find/get helpers).
+- Virtio-blk driver:
+  - Added `kernel/include/kernel/virtio_blk.h` and `kernel/arch/x86_64/virtio_blk.c`.
+  - Legacy/transitional virtio-blk PCI probe (`1AF4:1001`), BAR0 I/O-port setup, feature negotiation (no advanced features), single virtqueue allocated from PMM, polling read/write (single-sector requests).
+  - Registers as block device `virtio-blk0` on success.
+- PCI:
+  - Added `pci_config_write16/32` helpers.
+- Boot integration:
+  - `phase4_init` initializes block subsystem, probes virtio-blk after PCI init.
+  - If a virtio-blk device is present, reads LBA0 and prints sector signature/bytes; prints `MYOS: block ok` when MBR signature `55 AA` is present.
+  - If no virtio-blk device is present, logs and continues (does not fail existing smoke).
+- Tooling:
+  - Makefile targets: `blk-disk`, `run-bios-blk`, `run-bios-blk-headless`, `qemu-smoke-blk`.
+  - `tests/integration/qemu_smoke.py` supports `--blk-image` to attach a legacy virtio-blk test disk.
+- Tests:
+  - Added `tests/host/test_block.c` (register/read/bounds/reject-bad cases).
+
+### Tests/build
+- `make clean && make -j4` — PASS.
+- `make test` — PASS (includes `test_block`).
+
+### Not verified (honest)
+- No QEMU runtime verification in this sandbox.
+- Virtio-blk read/write path not runtime-verified.
+- Only legacy virtio-blk PCI (`disable-modern=on`) is supported; modern virtio-pci not implemented.
+- Driver is polling-only and single-sector per request.
+
+### Next steps
+1. Run: `make clean && make && make blk-disk && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --blk-image build/test-blk.img --marker "MYOS: block ok"` (or `make qemu-smoke-blk`).
+2. Run graphical BIOS: `make run-bios-blk` and confirm serial shows virtio-blk probe, LBA0 read, and `MYOS: block ok`.
+3. After verification, continue Phase 4 with remaining scope (USB/network architecture, broader ACPI table use) or start Phase 6 storage/filesystem groundwork on top of the block interface.
+
+## 2026-12-11 — Phase 4 virtio-blk block-driver QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran BIOS/SeaBIOS QEMU with an attached virtio-blk test disk (`make run-bios-blk`; 1MiB test disk with `MYOSBLK!` and MBR signature `55 AA`).
+
+Key serial evidence (user-provided):
+- Virtio device present: `00:03.0 vendor=1af4 device=1001 class=01/00 (storage)`.
+- Driver init: `[virtio-blk] found 00:03.0 io_base=0xc000`, `[virtio-blk] queue size=256`, `[virtio-blk] ready (capacity=2048 sectors, 1 MiB)`.
+- Block read: `[block] registered 'virtio-blk0' sector_size=512 sectors=2048`, `[block] read LBA0 ok sig=55 aa first8=4d 59 4f 53 42 4c 4b 21`.
+- Markers: `MYOS: block ok` and `MYOS: phase4 ok`.
+- Keyboard echo still worked after boot (`bobo` typed).
+
+### Bug found/fixed during verification
+- First attempt timed out (`[virtio-blk] timeout lba=0`). Root cause: driver clamped legacy virtqueue size to 128, but QEMU reported 256; queue layout/PFN mismatch caused the device to complete in a different location than polled. Fixed by using the device-reported queue size as-is.
+
+### Status
+- Block-device interface + virtio-blk legacy PCI read path is **QEMU-verified**.
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT.
+
+## 2026-12-12 — Phase 4 ACPI HPET/MCFG parsing + ECAM/HPET probe (host-tested)
+
+### Goal
+- Continue Phase 4 by implementing the next concrete ACPI/driver-foundation items from ROADMAP: broader ACPI table parsing/use beyond MADT (HPET/MCFG).
+
+### Implemented
+- **HPET ACPI parsing** (`kernel/include/kernel/acpi.h`, `kernel/arch/x86_64/acpi.c`):
+  - `acpi_parse_hpet()` / `acpi_parse_hpet_table()` parse the HPET table (base GAS address, comparator count, 64-bit counter capability, legacy-replacement flag, PCI vendor ID, minimum tick).
+  - Rejects bad signature/size and unsupported non-memory address spaces.
+- **MCFG ACPI parsing**:
+  - `acpi_parse_mcfg()` / `acpi_parse_mcfg_table()` parse ECAM/MMCONFIG configuration entries (base, segment, start/end bus).
+- **PCI ECAM/MMCONFIG config access** (`kernel/include/kernel/pci.h`, `kernel/arch/x86_64/pci.c`):
+  - `pci_ecam_configure()` enables MMIO config-space reads/writes for buses in the configured window.
+  - Falls back to legacy 0xCF8/0xCFC port I/O when ECAM is not configured or bus is out of range.
+  - Defensive range check: ECAM window must fit in the HHDM-mapped first 4GiB.
+- **Boot integration** (`kernel/arch/x86_64/boot.c`):
+  - Parses/logs HPET and MCFG after ACPI init.
+  - Configures PCI ECAM from the first usable MCFG segment-0 bus-0 window before PCI enumeration.
+  - Performs a read-only HPET main-counter MMIO probe (enable-if-needed, read counter twice, restore config) and prints `[selftest] HPET: counter read ok` when advancing.
+  - Registers `hpet` / `pcie-ecam` in the device registry when discovered.
+- **Host test**: `tests/host/test_acpi_tables.c` (HPET/MCFG parser happy-path + reject cases).
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (includes `test_acpi_tables`: 7 cases, 27 assertions, 0 failures).
+
+### Notes / pending
+- QEMU runtime verification pending (expect HPET/MCFG logs and ECAM-enabled PCI enumeration on QEMU q35/OVMF/SeaBIOS).
+- HPET is probed read-only; HPET timer programming/IRQ routing not implemented.
+- USB/network architecture and broader ACPI table use remain pending.
+
+## 2026-12-11 — Phase 4 HPET/MCFG/ECAM QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran OVMF smoke (`python3 tests/integration/qemu_smoke.py ... --blk-image build/test-blk.img --marker "MYOS: block ok"`) and BIOS/SeaBIOS interactive (`make run-bios-blk`) on WSL2/Win11.
+
+Key serial evidence (user-provided):
+- OVMF: `XSDT has 6 table(s): FACP APIC HPET MCFG WAET BGRT`; HPET `base=0xfed00000 rev=1 comparators=2 64-bit legacy=1 vendor=0x8086 min_tick=0`; `[hpet] counter=6530 -> 2562977 (delta=2556447) advancing`; `[selftest] HPET: counter read ok`; MCFG `seg=0 bus=0-255 base=0xe0000000`; `[pci] ECAM enabled ...`; `[pci] using ECAM/MMCONFIG config access`; 7 PCI devices enumerated; virtio-blk LBA0 read ok; `MYOS: block ok`; smoke PASS.
+- BIOS/SeaBIOS: `RSDT has 5 table(s): FACP APIC HPET MCFG WAET`; HPET counter advanced (`delta=5331542`); MCFG ECAM `base=0xb0000000`; PCI/virtio-blk still working; `MYOS: block ok`; `MYOS: phase4 ok`; keyboard echo worked (`heyyyyy!!!`).
+
+### Status
+- HPET/MCFG parsing, HPET counter probe, and PCI ECAM/MMCONFIG config access are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG (e.g. FADT/PM timer details, HPET timer programming).
+
+## 2026-12-12 — Phase 4 FADT parsing + ACPI PM timer probe (host-tested)
+
+### Goal
+- Continue Phase 4 "broader ACPI table use" with a small, low-risk slice: parse FADT (FACP) and expose/probe the legacy ACPI PM timer.
+
+### Implemented
+- **FADT parsing** (`kernel/include/kernel/acpi.h`, `kernel/arch/x86_64/acpi.c`):
+  - `acpi_parse_fadt()` / `acpi_parse_fadt_table()` parse key FADT fields (SCI/SMI command, ACPI enable/disable, PM1a/PM1b control blocks, PM timer block/length, IAPC boot arch flags, FADT flags, reset register/value, century register, DSDT/X_DSDT address).
+  - Defensive length checks for optional/extended fields.
+- **Boot integration** (`kernel/arch/x86_64/boot.c`):
+  - Parses/logs FADT during Phase 4 init.
+  - Registers `fadt` device when present.
+  - Probes ACPI PM timer via I/O port read when `PM_TMR_BLK` is present; logs delta and registers `pm-timer` device on success.
+- **Host tests**: added FADT parse/reject cases to `tests/host/test_acpi_tables.c`.
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (includes `test_acpi_tables`: 11 cases, 49 assertions, 0 failures).
+
+### Notes / pending
+- QEMU runtime verification pending (expect FADT log + PM timer advancing on QEMU).
+- No ACPI enable/reset action and no AML interpretation; PM timer is only probed read-only.
+
+## 2026-12-11 — Phase 4 FADT/PM-timer QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran OVMF smoke (`--marker "MYOS: block ok"`) and BIOS/SeaBIOS interactive (`make run-bios-blk`) on WSL2/Win11.
+
+Key serial evidence (user-provided):
+- OVMF: `[acpi] FADT: sci_int=9 smi_cmd=0xb2 acpi_en=2/3 pm1a=0x604 pm_tmr=0x608(len=4) ... reset=supported(i/o=1 addr=0xcf9 val=0xf) century=50`; `[acpi] PM timer: port=0x608 bits=24 t1=0xdcc762 t2=0xde4a77 delta=99093 advancing`; `[selftest] PM timer: counter read ok`; smoke PASS (`MYOS: block ok`).
+- BIOS/SeaBIOS: PM timer counter advanced (`delta=263614`); `[selftest] PM timer: counter read ok`; `MYOS: block ok`; `MYOS: phase4 ok`; keyboard echo worked.
+
+### Status
+- FADT parsing and ACPI PM timer probe are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI use (HPET timer programming, ACPI reset action, AML/power management).
+
+## 2026-12-12 — Kernel debug prompt + ACPI reset helper (host-tested)
+
+### Goal
+- Improve post-boot interactivity (beyond raw key echo) and expose an ACPI reset path using already-parsed FADT reset info.
+
+### Implemented
+- `acpi_reset()` in `kernel/arch/x86_64/acpi.c`: attempts FADT reset register (I/O or MMIO) when advertised; falls back to 8042 pulse and triple-fault.
+- Replaced the minimal keyboard echo loop with a small kernel-mode debug prompt (`myos>`) supporting: `help`, `clear`, `ticks`, `uptime`, `mem`, `pci`/`lspci`, `lsdev`, `reboot`, `halt` (ESC also halts).
+- Kept the prompt serial+VGA/console visible; this is a kernel debug monitor, not the Phase 8 user-space shell.
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (host tests unchanged).
+
+### Notes / pending
+- QEMU runtime verification pending (manual): confirm prompt appears, commands work, and `reboot` resets via FADT/8042 fallback.
+
+## 2026-12-11 — Kernel debug prompt QEMU verification (partial, user-provided evidence)
+
+### Evidence
+- User booted BIOS/SeaBIOS QEMU (`make run-bios-blk`) and interacted with the prompt.
+
+Observed:
+- `myos>` prompt appeared.
+- `help` listed commands.
+- `clear` worked.
+- `uptime` -> `uptime: 57.25 s (5725 ticks @ 100Hz)`.
+- `mem` -> PMM/heap stats (`total=1048576 frames (4096 MiB) free=64451 (251 MiB) used=984125 (3844 MiB)`, heap totals shown).
+
+### Status
+- Kernel debug prompt is **QEMU-verified (partial)**.
+- Not manually exercised in this run: `pci`/`lspci`, `lsdev`, `ticks` (explicit command), `reboot` (ACPI reset path), `halt` command (ESC halt was used previously).
+
+## 2026-12-12 — Phase 5 scheduler/kernel-thread groundwork (host-tested)
+
+### Goal
+- Start Phase 5 with the smallest real scheduler slice: kernel threads + round-robin switching + timer-driven preemption.
+
+### Implemented
+- **Task/scheduler primitives** (`kernel/include/kernel/task.h`, `kernel/include/kernel/sched.h`, `kernel/core/sched.c`):
+  - Fixed task table (kernel threads only), bootstrap task (task 0) representing the running kernel/debug-prompt context.
+  - `sched_create_kernel_thread()` allocates a 16KiB kernel stack via `kmalloc` and builds an initial context frame compatible with `context_switch`.
+  - Cooperative `sched_yield()` / `sched_sleep_ticks()`; zombie cleanup on later schedule passes.
+  - `sched_tick()` wakes sleepers and preempts on a fixed timeslice (10 ticks / 100ms).
+- **IRQ hook** (`kernel/arch/x86_64/isr.c`): calls `sched_tick()` after IRQ0 handler + EOI (so preemption does not skip EOI).
+- **Boot demo** (`kernel/arch/x86_64/boot.c`): initializes scheduler after Phase 4 and creates two demo kernel threads (`demo-a`, `demo-b`) that print periodic messages then exit; bootstrap task continues into the `myos>` debug prompt.
+
+### Verification
+- `make clean && make -j4` PASS.
+- `make test` PASS (existing host tests + image builder).
+
+### Notes / risks / pending
+- QEMU runtime verification pending (risk: context-switch/stack-layout bugs, interrupt/preemption races).
+- No process/address-space model, no user-mode threads, no syscall lifecycle APIs, no IPC/signals/resource accounting.
+- Scheduler is single-core, no idle-task abstraction, no priorities, no locking beyond simple cli/sti discipline.
+
+## 2026-12-11 — Phase 5 scheduler/kernel-thread QEMU verification (user-provided evidence)
+
+### Evidence
+- User booted BIOS/SeaBIOS QEMU (`make run-bios-blk`) with the Phase 5 scheduler demo.
+
+Key serial evidence (user-provided):
+- `[sched] initialized (bootstrap task id=0, timeslice=10 ticks)`
+- `[sched] created task 1 'demo-a' rsp=0xffff900000003fe8 stack=0xffff900000000020..0xffff900000004020`
+- `[sched] created task 2 'demo-b' rsp=0xffff900000008008 stack=0xffff900000004040..0xffff900000008040`
+- `[sched] kernel threads created (demo-a/demo-b)`
+- `myos>` prompt appeared, then interleaved task output:
+  - `[task A] hello 0..4` / `[task B] hello 0..4` with increasing tick values
+  - `[sched] task 1 (demo-a) exited`
+  - `[sched] task 2 (demo-b) exited`
+- No crash/triple fault observed.
+
+### Status
+- Phase 5 scheduler/kernel-thread groundwork is **QEMU-verified** (preemption, sleep, task exit, system stability).
+- Known cosmetic limitation: no console output lock, so task output can interleave with prompt/output.
+- Remaining Phase 5 scope still pending (process model, user mode, syscalls, IPC/signals/resource accounting, scheduler hardening).

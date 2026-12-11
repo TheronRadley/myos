@@ -111,3 +111,109 @@ Fixed after first BIOS smoke:
 Pending:
 - Remaining Phase 4 scope (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use).
 - UEFI/OVMF re-smoke on this exact commit not re-run (no known regression; framebuffer console path unchanged).
+
+### Phase 4 - MADT/APIC routing + device registry + keyboard echo (2026-12-11, QEMU-verified)
+
+Added:
+- ACPI MADT parsing (`madt_parse`/`acpi_parse_madt`) for LAPIC address, IOAPIC entries, LAPIC CPU entries, and Interrupt Source Override (ISO) mapping; `madt_irq_to_gsi()` resolves ISA IRQ -> GSI/flags.
+- LAPIC MMIO enable path (`lapic_enable`) with SVR/TPR setup and LAPIC EOI support.
+- IOAPIC initialization/redirection programming (GSI routing for PIT IRQ0 and keyboard IRQ1, ISO polarity/trigger flags, mask/unmask, PIC-disable fallback path).
+- Minimal device/driver registry (`kernel/core/device.c`) with register/list/dump.
+- In-kernel PS/2 keyboard interactive echo loop after `MYOS: phase4 ok` (type in graphical QEMU; ESC halts) for real keypress proof.
+- Host tests: `tests/host/test_madt.c`, `tests/host/test_device.c`.
+
+Changed:
+- `isr_dispatch` sends LAPIC EOI when APIC routing is active (PIC EOI fallback otherwise).
+- `keyboard_init` avoids PIC unmask when IOAPIC routing is active.
+- Phase 4 boot path now parses MADT, enables IOAPIC+LAPIC routing when available, registers devices, and falls back to PIC if not.
+
+Verified (user-run QEMU, 2026-12-11):
+- OVMF/UEFI smoke: `SMOKE TEST PASS: marker found: MYOS: phase4 ok` (`phase2 marker found` also reported).
+- BIOS/SeaBIOS graphical run: reached `MYOS: phase4 ok`, entered keyboard echo loop, typed keys were echoed (`hello` + Enter shown in serial log), confirming PS/2 keyboard IRQ delivery via IOAPIC+LAPIC.
+- Serial evidence: MADT parsed (`lapic=0xfee00000 ioapics=1 isos=5 lapics=1`, IRQ0->GSI2 override), LAPIC enabled, IOAPIC routed PIT (gsi2->vec0x20) and keyboard (gsi1->vec0x21), PIC disabled, device registry dumped 9 devices.
+
+Pending:
+- Remaining Phase 4 scope (block-device interface, USB/network architecture, broader ACPI table use beyond MADT).
+
+### Phase 4 - Block-device interface + virtio-blk (2026-12-12, QEMU-verified)
+
+Added:
+- Minimal block-device interface (`kernel/core/block.c`, `kernel/include/kernel/block.h`): register/get/find/read/write with bounds checks.
+- Virtio-blk legacy PCI driver (`kernel/arch/x86_64/virtio_blk.c`): probes transitional virtio-blk (1AF4:1001), legacy I/O BAR setup, single virtqueue, polling read/write (single-sector), block-device registration.
+- Boot-time block self-test (when a virtio-blk device is present): reads LBA0 and prints `MYOS: block ok` if MBR signature `55 AA` is present.
+- PCI config write helpers (`pci_config_write16/32`).
+- Host test: `tests/host/test_block.c`.
+- QEMU/Makefile support: `make blk-disk`, `make run-bios-blk`, `make run-bios-blk-headless`, `make qemu-smoke-blk`, and smoke script `--blk-image` option.
+
+Fixed during QEMU verification:
+- Used device-reported legacy virtqueue size (QEMU reports 256) instead of clamping to 128, which had caused queue layout/PFN mismatch and I/O timeouts.
+
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11, `make run-bios-blk` with 1MiB test disk):
+- `[virtio-blk] found 00:03.0 io_base=0xc000`
+- `[virtio-blk] queue size=256`
+- `[block] registered 'virtio-blk0' sector_size=512 sectors=2048`
+- `[block] read LBA0 ok sig=55 aa first8=4d 59 4f 53 42 4c 4b 21` (`MYOSBLK!`)
+- `MYOS: block ok`
+- Phase 4 still reached `MYOS: phase4 ok`; keyboard echo also worked.
+
+Pending:
+- Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT).
+
+### Phase 4 - HPET/MCFG ACPI parsing + ECAM/HPET probe (2026-12-12, QEMU-verified)
+
+Added:
+- ACPI HPET table parsing (`acpi_parse_hpet` / `acpi_parse_hpet_table`): extracts base address, comparator count, 64-bit counter capability, legacy-replacement flag, vendor/minimum tick.
+- ACPI MCFG table parsing (`acpi_parse_mcfg` / `acpi_parse_mcfg_table`): extracts PCIe ECAM/MMCONFIG windows (base, segment, bus range).
+- PCI ECAM/MMCONFIG config-access path (`pci_ecam_configure`): uses MMIO ECAM for config reads/writes when an MCFG segment-0 bus-0 window is available (falls back to legacy 0xCF8/0xCFC port I/O otherwise).
+- Boot-time HPET/MCFG discovery/logging in Phase 4 init: registers `hpet`/`pcie-ecam` devices when present and performs a read-only HPET main-counter probe (`[hpet] ...`, `[selftest] HPET: counter read ok` when advancing).
+- Host test: `tests/host/test_acpi_tables.c` (HPET/MCFG parser cases).
+
+Verified (user-run QEMU, 2026-12-11):
+- OVMF smoke (with virtio-blk test disk, marker `MYOS: block ok`): HPET parsed (`base=0xfed00000`, 64-bit, 2 comparators, legacy=1), counter advanced (`delta=2556447`), `[selftest] HPET: counter read ok`; MCFG parsed (`seg=0 bus=0-255 base=0xe0000000`), `[pci] ECAM enabled ...`, `[pci] using ECAM/MMCONFIG config access`; PCI enumeration still listed 7 devices; virtio-blk read still passed (`MYOS: block ok`).
+- BIOS/SeaBIOS interactive (with virtio-blk test disk): HPET counter advanced (`delta=5331542`), `[selftest] HPET: counter read ok`; MCFG ECAM enabled at `base=0xb0000000`; PCI/virtio-blk still working (`MYOS: block ok`); `MYOS: phase4 ok`; keyboard echo worked (`heyyyyy!!!`).
+
+Pending:
+- Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG, HPET timer programming).
+
+### Phase 4 - FADT parsing + PM timer probe (2026-12-12, QEMU-verified)
+
+Added:
+- ACPI FADT (`FACP`) parsing (`acpi_parse_fadt` / `acpi_parse_fadt_table`): SCI/SMI command, PM1a/PM1b control blocks, PM timer block/length, boot architecture flags, FADT flags, reset register/value, century register, DSDT/X_DSDT address.
+- Boot-time FADT discovery/logging in Phase 4 init: registers `fadt` device when present; probes ACPI PM timer (I/O port read, delta check) and registers `pm-timer` when available.
+- Host tests: FADT parse/reject cases in `tests/host/test_acpi_tables.c`.
+
+Verified (user-run QEMU, 2026-12-11):
+- OVMF smoke: FADT parsed (`sci_int=9 smi_cmd=0xb2 pm1a=0x604 pm_tmr=0x608(len=4) reset=supported i/o addr=0xcf9 val=0xf century=50`); PM timer counter advanced (`delta=99093`), `[selftest] PM timer: counter read ok`; `MYOS: block ok` smoke PASS.
+- BIOS/SeaBIOS interactive: PM timer counter advanced (`delta=263614`); `MYOS: block ok`, `MYOS: phase4 ok`; keyboard echo worked.
+
+Pending:
+- Remaining Phase 4 scope (USB/network architecture, HPET timer programming / broader ACPI use such as reset action / AML/power management).
+
+### Phase 4 - Kernel debug prompt + ACPI reset helper (2026-12-12, QEMU-verified prompt / reset path pending manual test)
+
+Added:
+- Minimal kernel-mode debug prompt after boot (`help/clear/ticks/uptime/mem/pci/lsdev/lspci/reboot/halt`; ESC halts). This is a debug monitor, not the Phase 8 user-space shell.
+- `acpi_reset()` helper using FADT reset register (I/O or MMIO) with 8042/triple-fault fallback.
+
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11):
+- Prompt appeared (`myos>`), commands worked: `help`, `clear`, `uptime` (`57.25 s, 5725 ticks @ 100Hz`), `mem` (PMM/heap stats shown).
+
+Pending:
+- Manual QEMU verification of `reboot` command / ACPI reset path and remaining commands (`pci`/`lsdev`/`ticks`).
+
+### Phase 5 - Scheduler/kernel-thread groundwork (2026-12-12, QEMU-verified)
+
+Added:
+- Kernel task/thread structures (`kernel/include/kernel/task.h`, `kernel/include/kernel/sched.h`).
+- Minimal round-robin scheduler (`kernel/core/sched.c`): bootstrap task registration, kernel thread creation (kmalloc stack + initial context frame), cooperative yield/sleep-ticks, timer-driven preemption hook.
+- PIT IRQ0 post-EOI `sched_tick()` hook in `kernel/arch/x86_64/isr.c`.
+- Boot-time scheduler init and two demo kernel threads (`demo-a`, `demo-b`) that print periodic messages before exiting.
+
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11):
+- `[sched] initialized (bootstrap task id=0, timeslice=10 ticks)`
+- `demo-a`/`demo-b` created and interleaved (`[task A] ...`, `[task B] ...` with different tick values)
+- Both tasks exited cleanly (`[sched] task 1 (demo-a) exited`, `[sched] task 2 (demo-b) exited`); no crash.
+
+Notes:
+- This is Phase 5 groundwork only (no processes/address-space separation, no user mode, no process syscalls, no IPC/signals/resource accounting).
+- Output interleaving is expected (no console lock yet).

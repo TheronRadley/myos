@@ -5,6 +5,7 @@
 #include <kernel/keyboard.h>
 #include <kernel/isr.h>
 #include <kernel/pic.h>
+#include <kernel/ioapic.h>
 #include <kernel/io.h>
 #include <kernel/printf.h>
 
@@ -188,6 +189,10 @@ void keyboard_init(void) {
     }
 
     isr_register_irq_handler(1, keyboard_irq_handler, NULL, "keyboard");
-    pic_clear_mask(1);
-    kprintf("[kbd] PS/2 keyboard initialized (IRQ1)\n");
+    if (!ioapic_is_ready()) {
+        pic_clear_mask(1);
+    }
+    /* When IOAPIC routing is active, phase4_init routes/unmasks IRQ1. */
+    kprintf("[kbd] PS/2 keyboard initialized (IRQ1, %s)\n",
+            ioapic_is_ready() ? "ioapic" : "pic");
 }

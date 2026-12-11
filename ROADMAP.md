@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline slice implemented + QEMU-verified on BIOS/SeaBIOS; broader Phase 4 scope still pending)
+- **Active phase:** Phase 5 groundwork (scheduler/kernel threads QEMU-verified) while Phase 4 remains IN DEVELOPMENT (USB/network and broader ACPI use still pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus a Phase 4 driver-foundation slice (ACPI RSDP/RSDT/XSDT discovery, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED from a user-run QEMU BIOS/SeaBIOS serial log (`MYOS: phase4 ok`); VGA text output was visually confirmed in the QEMU window on that BIOS path.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT/HPET/MCFG/FADT parsing, PCI enumeration with optional ECAM/MMCONFIG config access, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, block-device interface, virtio-blk legacy PCI driver, HPET counter MMIO probe, ACPI PM-timer probe, kernel debug prompt) and Phase 5 scheduler groundwork (kernel task structs, round-robin scheduler, timer-driven preemption hook, kernel thread demo). Host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline/routing/block/ACPI slices are QEMU-verified as recorded below. Phase 5 scheduler/kernel-thread demo is QEMU-verified (2026-12-11, BIOS/SeaBIOS: interleaved demo threads, clean exits, system stable).
 
 ## Phase plan
 
@@ -148,11 +148,11 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** IN DEVELOPMENT (2026-12-10, baseline slice QEMU-verified on BIOS/SeaBIOS; broader phase scope still pending)
+**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM + FADT/PM-timer slices QEMU-verified)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
 
-Slice completed in code (this session):
+Completed slices:
 - [x] ACPI foundation: Limine RSDP request + RSDP/RSDT/XSDT validation and table-signature listing
 - [x] PCI enumeration (mechanism #1 config-space reads), device listing
 - [x] CMOS RTC read/print
@@ -160,19 +160,49 @@ Slice completed in code (this session):
 - [x] VGA text-mode console (0xB8000, 80x25, mirrored from kernel console output; visible in BIOS/VGA-text boot)
 - [x] Port I/O helpers extended (`inw/outw/inl/outl`)
 - [x] Boot-path wiring + diagnostics (`MYOS: phase4 ok` marker)
-- [x] Host build/tests pass in sandbox
-- [x] QEMU runtime verification (`MYOS: phase4 ok`) — VERIFIED (user-run QEMU BIOS/SeaBIOS serial log, 2026-12-10; VGA text output visually confirmed in QEMU window)
-- [ ] Formal device/driver registry/model
-- [ ] Block-device interface
+- [x] QEMU runtime verification (baseline slice, `MYOS: phase4 ok`) — VERIFIED (user-run QEMU BIOS/SeaBIOS serial log, 2026-12-10; VGA text output visually confirmed in QEMU window)
+- [x] ACPI MADT parsing (LAPIC/IOAPIC/ISO entries) + IRQ source override resolution (host-tested)
+- [x] IOAPIC+LAPIC routing groundwork (IOAPIC redirection for PIT/keyboard, LAPIC enable/EOI, PIC fallback/disable path)
+- [x] Minimal device/driver registry (register/list/dump; host-tested)
+- [x] Minimal in-kernel PS/2 keyboard interactive echo loop (VGA/serial) for runtime keypress proof
+- [x] QEMU runtime verification of MADT/APIC routing + keyboard interactive echo — VERIFIED (user-run QEMU OVMF smoke `MYOS: phase4 ok` + BIOS/SeaBIOS interactive run, 2026-12-11; typed keys echoed in QEMU window)
+- [x] Block-device interface (minimal register/read/write API; host-tested)
+- [x] Virtio-blk legacy PCI driver (polling, single-sector read/write) + boot-time LBA0 read self-test when device present
+- [x] QEMU runtime verification of virtio-blk block read (`MYOS: block ok` with attached test disk) — VERIFIED (user-run QEMU BIOS/SeaBIOS, 2026-12-11; queue size 256, LBA0 sig `55 AA`, first8 `MYOSBLK!`)
+- [x] HPET ACPI table parsing + MMIO counter probe (host-tested)
+- [x] MCFG ACPI table parsing + PCI ECAM/MMCONFIG config-access path (host-tested)
+- [x] QEMU runtime verification of HPET/MCFG/ECAM boot logs — VERIFIED (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-11; HPET counter advancing; MCFG ECAM enabled at 0xE0000000 on OVMF / 0xB0000000 on SeaBIOS; PCI enumeration and virtio-blk still working)
+- [x] FADT (FACP) parsing + PM-timer info/probe (host-tested)
+- [x] QEMU runtime verification of FADT/PM-timer boot logs — VERIFIED (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-11; FADT parsed, PM timer 24-bit counter advancing at 0x608)
 - [ ] USB/network architecture
-- [ ] Broader ACPI table parsing/use (MADT etc.)
+- [x] ACPI reset helper (FADT reset register + 8042/triple-fault fallback; host-built; reboot path not manually exercised in QEMU)
+- [x] Minimal kernel debug prompt (post-boot commands; QEMU-verified 2026-12-11: help/clear/uptime/mem observed in BIOS run)
+- [ ] Broader ACPI table use beyond MADT/HPET/MCFG/FADT (e.g. HPET timer programming, richer ACPI reset/shutdown flows, AML/power management)
 
-Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice acceptance (ACPI/PCI/RTC/keyboard/VGA-text diagnostics boot in QEMU) is met on BIOS/SeaBIOS.
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline, MADT/APIC routing + keyboard echo, virtio-blk block, HPET/MCFG/ECAM, and FADT/PM-timer slices are QEMU-verified; debug prompt QEMU-verified (reboot command path not manually exercised); USB/network and broader ACPI use remain.
 
 ### Phase 5 — Process and Thread Management
-**Status:** NOT STARTED
+**Status:** IN DEVELOPMENT (groundwork started 2026-12-12; scheduler/thread demo QEMU-verified)
 
 Planned scope: processes/threads, context switching, scheduler, syscalls for process lifecycle, IPC basics, signals, resource accounting.
+
+Completed groundwork:
+- [x] Kernel task/thread struct + fixed task table (`kernel/include/kernel/task.h`)
+- [x] Round-robin kernel scheduler (`kernel/core/sched.c`): init, create kernel thread, yield, sleep-ticks, timer-tick preemption hook
+- [x] Bootstrap task (current kernel/debug prompt context) registered as task 0
+- [x] Kernel thread stack allocation via kmalloc + initial context frame for `context_switch`
+- [x] PIT IRQ0 post-EOI scheduler hook (`sched_tick`) in ISR dispatch
+- [x] Demo kernel threads (A/B) to prove scheduling/preemption
+- [x] QEMU runtime verification of scheduler/thread demo — VERIFIED (user-run QEMU BIOS/SeaBIOS, 2026-12-11; interleaved `[task A]`/`[task B]` output, clean exits, no crash)
+
+Pending:
+- [ ] Process model (PID/address space/resource table separation from kernel thread)
+- [ ] User-mode threads/processes (ring 3)
+- [ ] Syscalls for process lifecycle (fork/exec/exit/wait/yield/sleep)
+- [ ] IPC basics, signals, resource accounting
+- [ ] Scheduler hardening (idle task, priorities, SMP readiness, console locking/output serialization)
+
+Acceptance criteria (phase target): not met (groundwork only).
 
 ### Phase 6 — Filesystem and Storage
 **Status:** NOT STARTED

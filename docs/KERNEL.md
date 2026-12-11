@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline slice QEMU-verified on BIOS/SeaBIOS)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block + HPET/MCFG/ECAM + FADT/PM-timer slices QEMU-verified)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI path) and also boots via Limine BIOS/SeaBIOS path (`make run-bios`) when BIOS stages are installed
@@ -26,13 +26,19 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - initializes PMM (bitmap, Limine usable memory map), VMM (own PML4, kernel+HHDM 4GiB mapping, CR3 switch), and kernel heap (`kmalloc`/`kfree`/`kzalloc`)
 - runs Phase 3 self-tests (PMM alloc/free + R/W, VMM map/write/read/unmap, heap alloc/free)
 - prints `MYOS: phase3 ok` when Phase 3 self-tests pass
-- discovers ACPI tables (RSDP/RSDT/XSDT signature+checksum validation, table listing)
+- discovers ACPI tables (RSDP/RSDT/XSDT signature+checksum validation, table listing; MADT/HPET/MCFG/FADT parsing)
+- parses MADT (LAPIC/IOAPIC addresses, ISO mappings) and can route PIT/keyboard IRQs via IOAPIC+LAPIC (falls back to PIC)
 - enumerates PCI devices (mechanism #1 config space)
 - initializes CMOS RTC and reads current time
 - initializes PS/2 keyboard driver (IRQ1, scancode set 1 ring buffer/key events)
-- prints `MYOS: phase4 ok` when the Phase 4 baseline slice checks pass, then halts
+- maintains a minimal device/driver registry for boot diagnostics
+- exposes a minimal block-device interface and a virtio-blk legacy PCI driver (polling; LBA0 read self-test when a virtio-blk disk is attached)
+- prints `MYOS: phase4 ok` when the Phase 4 baseline slice checks pass
+- enters a minimal PS/2 keyboard echo loop (type to echo, ESC to halt) for interactive runtime proof
 
-It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, SMP, a formal device/driver registry, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks).
+It does **not** yet implement: full process model (address spaces/PIDs/resource tables), syscalls, user mode, filesystem, network/USB drivers, APIC timer/HPET timer interrupts, SMP, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks). Block-device support is limited to a minimal virtio-blk legacy PCI proof driver (no partition/filesystem layer). HPET is discovered/probed (counter read) but not programmed as a timer source.
+
+Phase 5 groundwork (QEMU-verified 2026-12-11): minimal kernel-thread scheduler (`kernel/core/sched.c`) with round-robin preemption via PIT tick, cooperative yield/sleep, and demo kernel threads (interleaved output + clean exits observed).
 
 ## Entry path
 
@@ -50,11 +56,14 @@ It does **not** yet implement: scheduler/processes, syscalls, user mode, filesys
 - `kernel/arch/x86_64/vmm.c` — 4-level paging / kernel address space
 - `kernel/mm/pmm.c` — physical frame bitmap allocator
 - `kernel/mm/heap.c` — kernel heap (`kmalloc`/`kfree`/`kzalloc`)
-- `kernel/arch/x86_64/acpi.c` — ACPI RSDP/RSDT/XSDT discovery/validation
+- `kernel/arch/x86_64/acpi.c` — ACPI RSDP/RSDT/XSDT discovery/validation + MADT/HPET/MCFG/FADT parsing
 - `kernel/arch/x86_64/pci.c` — PCI mechanism #1 enumeration
 - `kernel/arch/x86_64/rtc.c` — CMOS RTC
 - `kernel/arch/x86_64/keyboard.c` — PS/2 keyboard IRQ1 driver
 - `kernel/arch/x86_64/vga_text.c` — VGA text mode console (0xB8000)
+- `kernel/arch/x86_64/virtio_blk.c` — virtio-blk legacy PCI block driver (polling)
+- `kernel/core/device.c` — minimal device/driver registry
+- `kernel/core/block.c` — minimal block-device interface
 
 ## Source layout (current)
 
@@ -79,19 +88,22 @@ kernel/
     percpu.c         BSP per-CPU state
     context_switch.S Minimal context switch
     vmm.c            Virtual memory manager (paging)
-    acpi.c           ACPI table discovery
+    acpi.c           ACPI table discovery (MADT/HPET/MCFG/FADT)
     pci.c            PCI enumeration
     rtc.c            CMOS RTC driver
     keyboard.c       PS/2 keyboard driver
   mm/
     pmm.c            Physical memory manager
     heap.c           Kernel heap
+  core/
+    device.c         Minimal device/driver registry
+    block.c          Minimal block-device interface
   include/
     limine.h         Vendored Limine v8 protocol header
     kernel/
-      acpi.h apic.h boot.h console.h context.h cpu.h font8x8_basic.h gdt.h
+      acpi.h apic.h block.h boot.h console.h context.h cpu.h device.h font8x8_basic.h gdt.h
       heap.h idt.h io.h ioapic.h isr.h keyboard.h pci.h percpu.h pic.h pit.h
-      pmm.h printf.h rtc.h serial.h string.h types.h vga_text.h vmm.h
+      pmm.h printf.h rtc.h serial.h string.h types.h vga_text.h virtio_blk.h vmm.h
   lib/
     printf.c         Minimal kprintf/ksnprintf
     string.c         Freestanding string/memory helpers
@@ -119,7 +131,10 @@ Boot markers:
 
 ## Notes / limitations
 
-- APIC/IOAPIC MMIO access is intentionally deferred: Limine HHDM guarantees coverage for memory-map regions, not arbitrary MMIO. MMIO mapping policy will be made explicit before MMIO register programming.
-- PIT is the active timer source; PIC remains the active IRQ controller. APIC timer/IOAPIC routing are deferred.
+- LAPIC/IOAPIC MMIO access is used when MADT provides an IOAPIC (Phase 4 routing groundwork). This relies on the kernel HHDM mapping covering the first 4GiB physical range. QEMU-verified on 2026-12-11 (MADT/ISO parsing, IOAPIC+LAPIC routing, PIT/keyboard IRQ routing, keyboard echo).
+- HPET MMIO counter probe uses HHDM mapping (requires HPET base < 4GiB). QEMU-verified on 2026-12-11 (OVMF + BIOS/SeaBIOS; counter advancing; ECAM enabled for PCI config access).
+- FADT/PM-timer probe reads the legacy ACPI PM timer I/O port when present (QEMU-verified on 2026-12-11, OVMF + BIOS/SeaBIOS).
+- PIT remains the active timer source. When MADT/IOAPIC is available, PIT/keyboard IRQs are routed via IOAPIC+LAPIC and PIC is disabled; otherwise legacy PIC routing is used.
+- APIC timer not implemented. HPET is parsed/probed (read-only counter check) but not used as a timer interrupt source.
 - The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.
 - VGA text mode is visible in BIOS/SeaBIOS boots; under UEFI/GOP the framebuffer console is the visible display.
