@@ -240,3 +240,85 @@ Key serial evidence (user-provided):
 2. Confirm serial log shows PMM init counts, VMM CR3 switch, heap init, PMM/VMM/heap self-tests, and `MYOS: phase3 ok`.
 3. If it triple-faults/resets before `phase3 ok`, debug VMM mappings (kernel/HHDM/framebuffer/stack) first.
 4. After QEMU evidence, mark Phase 3 VERIFIED and proceed to Phase 4 (Hardware Abstraction and Drivers) planning/implementation.
+
+## 2026-12-10 — Phase 3 QEMU runtime verification (user-provided evidence)
+
+### Evidence
+- User ran Phase 3 QEMU smoke on Windows 11 + WSL2 Ubuntu.
+- Command used (from user report): `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase3 ok"` after `make clean && make && make image`.
+
+Key serial evidence (user-provided):
+- Smoke result: `SMOKE TEST PASS: marker found: MYOS: phase3 ok` (Phase 2 marker also found).
+- PMM: `[pmm] managed=1048576 frames (4096 MiB), free=63509 frames (248 MiB), used=985067 frames`
+- VMM: `[vmm] switched to kernel PML4 at phys=0x100000 (HHDM 4GiB mapped, kernel mapped)`
+- Heap: `[heap] initialized base=0xffff900000000000 mapped=2048 KiB max=16384 KiB`
+- Self-tests: `[selftest] PMM alloc/free ok (3 frames)`, `[selftest] VMM map/write/read ok (va=0xffffa00000001000 -> pa=0x30c000)`, `[selftest] kmalloc/kzalloc ok`, `[selftest] large kmalloc ok`
+- Diagnostics: `[pmm] total=4096 MiB free=246 MiB used=3849 MiB`, `[heap] total=2097120 bytes free=2097120 bytes used=0 bytes`
+- Completion: `MYOS: phase3 ok` then `Halting (scheduler not implemented yet).`
+
+### Status
+- Phase 3 acceptance target met: kernel manages physical/virtual memory and provides a working kernel heap with diagnostics (verified in QEMU).
+- Phase 3 marked **VERIFIED** (user-provided QEMU/OVMF serial log).
+
+### Next steps
+1. Start Phase 4 (Hardware Abstraction and Drivers): device model, PCI enumeration, keyboard input, RTC, improved console, ACPI foundations.
+2. Keep MMIO mapping policy explicit before using LAPIC/IOAPIC MMIO beyond current groundwork.
+
+## 2026-12-10 — Phase 4 (Hardware/Drivers baseline slice) — IN DEVELOPMENT
+
+### Session context
+- Branch: `arena/161153f3-myos` (from `ef38253` / main, which contains verified Phase 1/2/3)
+- Starting point: Phase 3 VERIFIED.
+
+### What was done (slice)
+- Added ACPI foundation (`kernel/arch/x86_64/acpi.c`, `kernel/include/kernel/acpi.h`):
+  - Added Limine RSDP request in boot.c and captured `rsdp_addr` in `boot_info`.
+  - Validates RSDP signature/checksum, locates RSDT/XSDT, validates table checksum, lists ACPI table signatures.
+- Added PCI enumeration (`kernel/arch/x86_64/pci.c`, `kernel/include/kernel/pci.h`):
+  - Mechanism #1 config-space reads (`0xCF8/0xCFC`), bus/slot/function scan, multifunction/bridge handling, device listing.
+- Added CMOS RTC driver (`kernel/arch/x86_64/rtc.c`, `kernel/include/kernel/rtc.h`):
+  - Reads RTC registers with update-in-progress handling and BCD/12h conversion; prints time.
+- Added PS/2 keyboard driver (`kernel/arch/x86_64/keyboard.c`, `kernel/include/kernel/keyboard.h`):
+  - IRQ1 handler, set 1 scancode translation (basic ASCII/modifiers/extended keys), ring buffer/key-event API.
+- Extended `kernel/include/kernel/io.h` with 16/32-bit port I/O (`inw/outw/inl/outl`).
+- Wired Phase 4 init/diagnostics into `kmain()` (ACPI/PCI/RTC/keyboard + basic checks) and `MYOS: phase4 ok` marker.
+
+### Build/test results (sandbox)
+- `make clean && make` — PASS.
+- `make test` — PASS (existing host tests + image builder test).
+
+### Not verified (honest)
+- No QEMU runtime evidence for this Phase 4 slice in sandbox (no qemu/OVMF).
+- Keyboard interrupt behavior not runtime-tested (headless smoke cannot type keys).
+- Phase 4 overall scope is not complete (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use still pending).
+
+### Next steps
+1. Run on QEMU+OVMF host:
+   `make clean && make && make image && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"`.
+2. Confirm serial log shows ACPI RSDP/tables, PCI device list, RTC time, keyboard init, and `MYOS: phase4 ok`.
+3. Manually test keyboard input in graphical QEMU (`make run ...`) and observe key IRQ/characters (follow-up instrumentation may be needed).
+4. Continue Phase 4 with a real device/driver registry and selected next driver (block/ACPI MADT/input refinement) before claiming phase complete.
+
+## 2026-12-10 — Phase 4 baseline slice QEMU runtime verification (user-provided evidence)
+
+### Evidence
+- User ran MyOS in QEMU (BIOS/SeaBIOS, graphical window + serial stdio) on Windows 11 + WSL2 Ubuntu.
+- Command used (from user report): `make clean && make && make image && make run-bios` (Limine BIOS stages installed by image build).
+- User confirmed the QEMU window showed the same boot text as the terminal (VGA text mode visible).
+
+Key serial evidence (user-provided):
+- Boot/Phase 1/2/3: Limine 8.7.0 BIOS boot, kernel loaded (phys `0xfee5000`, virt `0xffffffff80000000`), memory map printed, `MYOS: boot ok`, `MYOS: phase2 ok` (breakpoint handled + PIT ticks observed), `MYOS: phase3 ok` (PMM/VMM/heap self-tests).
+- VGA text: `[vga] VGA text mode initialized (80x25 @ 0xB8000 via HHDM)`.
+- ACPI: `[acpi] RSDP found rev=0 oem='BOCHS '`, `[acpi] RSDT has 5 table(s): FACP APIC HPET MCFG WAET`.
+- PCI: `[pci] enumerated 6 device(s)` (8086:29c0 host bridge, 1234:1111 display, 8086:10d3 e1000, 8086:2918 ISA bridge, 8086:2922 AHCI, 8086:2930 SMBus).
+- RTC: `[rtc] CMOS RTC initialized (2026-12-11 09:16:53)`.
+- Keyboard: `[kbd] PS/2 keyboard initialized (IRQ1)`, self-test `status=0x1c irq_count=0` (driver initialized; no keypress during smoke).
+- Completion: `MYOS: phase4 ok` then `Halting (scheduler not implemented yet).`
+
+### Bug found/fixed during verification
+- First BIOS smoke page-faulted in Phase 4 PCI listing (`vector=14 Page Fault`, `CR2=0x1`). Root cause: `kprintf` did not parse width/zero-padding (`%02x`/`%04x`), causing varargs desync. Fixed by adding minimal width/zero-pad support in `kernel/lib/printf.c` + regression test (`tests/host/test_printf.c`).
+
+### Status
+- Phase 4 baseline slice is **QEMU-verified** on BIOS/SeaBIOS (serial marker + user-confirmed VGA text display).
+- UEFI/OVMF was not re-smoked on this exact commit (no known regression; framebuffer console path unchanged).
+- Remaining Phase 4 scope still pending: formal device/driver registry/model, block-device interface, USB/network architecture, fuller ACPI/MADT/HPET use, interactive keyboard runtime evidence.

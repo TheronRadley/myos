@@ -66,15 +66,24 @@ Requirements:
 - Limine boot files
 - Built image (`make image`)
 
-Current status: **BLOCKED** in the Phase 0 audit environment (QEMU/OVMF not
-installed). The Makefile provides the target; it fails with a clear message when
-dependencies are missing.
+The Makefile target exits with a clear SKIP when QEMU/OVMF is missing (as in
+the sandbox). On a host with QEMU+OVMF, it boots headless, captures serial
+output to `build/qemu-serial.log`, and checks for `MYOS: boot ok`.
 
-Smoke-test method (when available):
-- Boot image in QEMU headlessly with serial output to a log file.
-- Wait for a known boot marker (e.g. `MYOS: boot ok`).
-- Fail on timeout, panic marker, or missing marker.
-- Capture the serial log as a test artifact.
+For later-phase markers:
+
+```sh
+python3 tests/integration/qemu_smoke.py --image dist/myos.img \
+  --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd \
+  --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"
+```
+
+To see the VGA text-mode console visually (BIOS/SeaBIOS path, no OVMF):
+
+```sh
+make run-bios          # graphical
+make run-bios-headless # serial stdio only
+```
 
 ### 4. Kernel / in-OS tests (later phases)
 
@@ -116,8 +125,13 @@ Future additions:
 |---|---|---|
 | `tests/host/test_harness.c` | host unit | PASS (validates harness) |
 | `tests/host/test_string.c` | host unit | PASS (kernel string helpers) |
+| `tests/host/test_console.c` | host unit | PASS |
+| `tests/host/test_printf.c` | host unit | PASS (includes width/zero-padding regression) |
+| `tests/host/test_pmm.c` | host unit | PASS |
+| `tests/host/test_vga_text.c` | host unit | PASS |
+| `tests/host/test_image_builder.py` | host unit | PASS |
 | Build + ELF verification | build check | PASS |
-| QEMU UEFI boot smoke | integration | BLOCKED (no QEMU/OVMF) |
+| QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run BIOS/SeaBIOS QEMU, 2026-12-10; not reproducible in sandbox) |
 
 ## Environment limitations (Phase 0 audit)
 

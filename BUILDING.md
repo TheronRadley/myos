@@ -115,6 +115,14 @@ To run without a graphical window (serial-only):
 make run-headless
 ```
 
+To boot via BIOS/SeaBIOS (shows the VGA 80x25 text console in the QEMU window;
+no OVMF required):
+
+```sh
+make run-bios
+make run-bios-headless
+```
+
 ## Toolchain check
 
 ```sh

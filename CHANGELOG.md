@@ -69,7 +69,7 @@ Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
 - PIT IRQ0 ticks observed under STI (`10` ticks).
 - Kernel printed `MYOS: phase2 ok` and halted cleanly.
 
-### Phase 3 - Memory Management (2026-12-10, baseline implemented; QEMU runtime pending)
+### Phase 3 - Memory Management (2026-12-10, VERIFIED by user QEMU/OVMF evidence)
 
 Added:
 - PMM bitmap allocator (`kernel/mm/pmm.c`) for 4KiB frames using Limine USABLE memory map entries; reserves low memory and kernel image.
@@ -81,5 +81,33 @@ Added:
 Changed:
 - `kmain()` now runs Phase 3 init/self-tests after Phase 2.
 
+Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
+- PMM initialized (4096 MiB managed, 248 MiB free reported at init).
+- VMM switched to kernel PML4 (HHDM 4GiB mapped, kernel mapped).
+- Heap initialized (2MiB mapped, 16MiB max).
+- PMM/VMM/heap self-tests passed and `MYOS: phase3 ok` printed.
+
+### Phase 4 - Hardware Abstraction and Drivers (2026-12-10, IN DEVELOPMENT slice)
+
+Added:
+- ACPI foundation (`kernel/arch/x86_64/acpi.c`): Limine RSDP request capture, RSDP/RSDT/XSDT validation, table signature listing.
+- PCI enumeration (`kernel/arch/x86_64/pci.c`): mechanism #1 config-space reads and device listing.
+- CMOS RTC driver (`kernel/arch/x86_64/rtc.c`): time read/print.
+- PS/2 keyboard driver (`kernel/arch/x86_64/keyboard.c`): IRQ1 handler, set 1 scancode mapping, key-event ring buffer.
+- `inw/outw/inl/outl` port I/O helpers in `kernel/include/kernel/io.h`.
+- Phase 4 boot-path diagnostics and `MYOS: phase4 ok` marker.
+- VGA text mode console driver (`0xB8000`, 80x25) mirrored from console output; BIOS-boot QEMU targets (`run-bios`/`run-bios-headless`) and Limine BIOS stage install in image build (visible in BIOS/VGA text boot; under UEFI GOP the framebuffer console remains the displayed output).
+
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-10, `make run-bios`):
+- Serial log reached `MYOS: phase4 ok` after Phase 1/2/3 markers.
+- ACPI RSDP found (`BOCHS`, rev 0), RSDT tables `FACP APIC HPET MCFG WAET`.
+- PCI enumerated 6 devices (host bridge, VGA display 1234:1111, e1000, ISA bridge, AHCI, SMBus).
+- RTC read succeeded; PS/2 keyboard driver initialized (IRQ1).
+- User confirmed the QEMU window showed the same boot text as the terminal (VGA text mode visible on BIOS/SeaBIOS path).
+
+Fixed after first BIOS smoke:
+- `kprintf` width/zero-padding support (`%02x`/`%04x`) to prevent varargs desync during PCI logging.
+
 Pending:
-- QEMU runtime verification in a QEMU+OVMF environment (not available in sandbox).
+- Remaining Phase 4 scope (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use).
+- UEFI/OVMF re-smoke on this exact commit not re-run (no known regression; framebuffer console path unchanged).

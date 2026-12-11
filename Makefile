@@ -72,6 +72,7 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/boot.c \
 	kernel/arch/x86_64/serial.c \
 	kernel/arch/x86_64/console.c \
+	kernel/arch/x86_64/vga_text.c \
 	kernel/arch/x86_64/gdt.c \
 	kernel/arch/x86_64/idt.c \
 	kernel/arch/x86_64/isr.c \
@@ -82,6 +83,10 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/ioapic.c \
 	kernel/arch/x86_64/percpu.c \
 	kernel/arch/x86_64/vmm.c \
+	kernel/arch/x86_64/keyboard.c \
+	kernel/arch/x86_64/rtc.c \
+	kernel/arch/x86_64/pci.c \
+	kernel/arch/x86_64/acpi.c \
 	kernel/mm/pmm.c \
 	kernel/mm/heap.c \
 	kernel/lib/string.c \
@@ -101,7 +106,8 @@ HOST_TEST_SRCS := \
 	tests/host/test_string.c \
 	tests/host/test_console.c \
 	tests/host/test_printf.c \
-	tests/host/test_pmm.c
+	tests/host/test_pmm.c \
+	tests/host/test_vga_text.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -165,7 +171,7 @@ $(TEST_BUILD_DIR)/test_string: tests/host/test_string.c kernel/lib/string.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
-$(TEST_BUILD_DIR)/test_console: tests/host/test_console.c kernel/arch/x86_64/console.c kernel/lib/string.c
+$(TEST_BUILD_DIR)/test_console: tests/host/test_console.c kernel/arch/x86_64/console.c kernel/arch/x86_64/vga_text.c kernel/lib/string.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
@@ -174,6 +180,10 @@ $(TEST_BUILD_DIR)/test_printf: tests/host/test_printf.c kernel/lib/printf.c kern
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_pmm: tests/host/test_pmm.c kernel/mm/pmm.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_vga_text: tests/host/test_vga_text.c kernel/arch/x86_64/vga_text.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
@@ -263,9 +273,22 @@ image: $(KERNEL_ELF)
 	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/EFI/BOOT/limine.conf
 	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/limine.conf
 	cp $(LIMINE_DIR)/BOOTX64.EFI $(BUILD_DIR)/iso-root/EFI/BOOT/BOOTX64.EFI
+	@# Include Limine BIOS stage when available (enables BIOS/VGA text boot)
+	@if [ -f "$(LIMINE_DIR)/limine-bios.sys" ]; then \
+		cp $(LIMINE_DIR)/limine-bios.sys $(BUILD_DIR)/iso-root/boot/limine/limine-bios.sys; \
+		cp $(LIMINE_DIR)/limine-bios.sys $(BUILD_DIR)/iso-root/limine-bios.sys; \
+		echo "Included limine-bios.sys (BIOS boot support)"; \
+	fi
 	$(PYTHON) tools/build/make_image.py \
 		--root $(BUILD_DIR)/iso-root \
 		--output $(IMAGE)
+	@# Install Limine BIOS stages when host tool is available (safe for UEFI image too)
+	@if [ -x "$(LIMINE_DIR)/limine" ] && [ -f "$(LIMINE_DIR)/limine-bios.sys" ]; then \
+		"$(LIMINE_DIR)/limine" bios-install "$(IMAGE)"; \
+		echo "Limine BIOS stages installed (image supports BIOS+UEFI boot)"; \
+	else \
+		echo "Note: limine bios-install not run (BIOS boot may be unavailable; UEFI boot unaffected)"; \
+	fi
 	@echo "Image created: $(IMAGE)"
 
 # -----------------------------
@@ -303,6 +326,31 @@ run-headless: image
 		-no-reboot \
 		-serial stdio \
 		-drive if=pflash,format=raw,readonly=on,file=$(OVMF) \
+		-drive format=raw,file=$(IMAGE)
+
+.PHONY: run-bios
+run-bios: image
+	@if ! command -v $(QEMU) >/dev/null 2>&1; then \
+		echo "ERROR: $(QEMU) not found. Install QEMU or set QEMU=/path/to/qemu-system-x86_64"; \
+		exit 1; \
+	fi
+	$(QEMU) \
+		-machine q35 \
+		-m $(QEMU_MEM) \
+		-serial stdio \
+		-drive format=raw,file=$(IMAGE)
+
+.PHONY: run-bios-headless
+run-bios-headless: image
+	@if ! command -v $(QEMU) >/dev/null 2>&1; then \
+		echo "ERROR: $(QEMU) not found."; exit 1; \
+	fi
+	$(QEMU) \
+		-machine q35 \
+		-m $(QEMU_MEM) \
+		-display none \
+		-no-reboot \
+		-serial stdio \
 		-drive format=raw,file=$(IMAGE)
 
 .PHONY: qemu-smoke
