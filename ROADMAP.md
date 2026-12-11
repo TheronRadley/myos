@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 2 (CPU Architecture and Interrupts) — next to execute
+- **Active phase:** Phase 2 (CPU Architecture and Interrupts) — baseline implemented and host-tested; QEMU runtime verification blocked in sandbox
 - **Last completed phase:** Phase 1 — VERIFIED (QEMU/OVMF UEFI boot + serial diagnostics confirmed; see dev log)
-- **Repository state:** builds a minimal freestanding x86_64 kernel ELF; host-side + image-builder tests pass; real bootable GPT+FAT32 UEFI image boots in QEMU (UEFI+Limine) and prints boot diagnostics + `MYOS: boot ok`.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with GDT/TSS, IDT/ISR/IRQ stubs, PIC, PIT, CPU feature detection, LAPIC/IOAPIC groundwork, exception/timer self-tests, and kprintf; host-side + image-builder tests pass. QEMU runtime verification of Phase 2 is BLOCKED in this sandbox (no qemu/OVMF); Phase 1 remains VERIFIED from prior user-run QEMU evidence.
 
 ## Phase plan
 
@@ -77,9 +77,34 @@ Scope:
 Acceptance criteria (phase): OS boots in QEMU through UEFI, enters the actual kernel, reads boot information, and prints verifiable diagnostic output. **MET** (user-provided QEMU serial log).
 
 ### Phase 2 — CPU Architecture and Interrupts
-**Status:** NOT STARTED
+**Status:** IMPLEMENTED (2026-12-10, single-core baseline; QEMU runtime verification BLOCKED in sandbox)
 
-Planned scope: GDT, IDT, ISR/IRQ stubs, PIC/APIC, timer (PIT/HPET/APIC timer), CPU feature detection, per-CPU groundwork, panic/exception diagnostics. SMP deferred until single-core path is reliable.
+Scope:
+- [x] GDT with kernel/user segments + TSS (IST1 for double fault)
+- [x] IDT with 256 gates (exception + IRQ stubs)
+- [x] ISR/IRQ assembly stubs and common C dispatch
+- [x] CPU exception handler/diagnostics (vector name, registers, CR2 for #PF; halt on fatal)
+- [x] PIC (8259) remap/mask/EOI (IRQ0-15 -> vectors 32-47)
+- [x] PIT timer driver (IRQ0, configurable Hz; tick counter)
+- [x] CPU feature detection (CPUID vendor/brand/features; MSR helpers)
+- [x] Local APIC detection/MSR enable groundwork (MMIO register access deferred until MMIO mapping policy is explicit)
+- [x] IOAPIC address recording groundwork (MMIO probe/routing deferred; requires ACPI MADT)
+- [x] Per-CPU groundwork (BSP percpu struct + GS base MSR)
+- [x] Minimal context-switch primitive (`context_switch.S`, callee-saved stack swap)
+- [x] Kernel kprintf/ksnprintf (serial+console)
+- [x] In-kernel self-tests: breakpoint exception (`int3`) resumes; PIT IRQ ticks observed under `sti`
+- [x] Host-side ksnprintf unit test
+- [x] Build + host tests pass in sandbox
+- [ ] QEMU runtime verification of exception + timer IRQ behavior — **BLOCKED** (B-001 no qemu, B-002 no OVMF in sandbox)
+- [ ] APIC timer / HPET / IOAPIC IRQ routing (deferred; requires MMIO mapping + ACPI/MADT)
+- [ ] SMP (deferred until single-core path is reliable)
+
+Acceptance criteria (phase target): CPU exception and timer interrupt handling work in QEMU. **NOT YET VERIFIED** in this sandbox (code/build/host tests ready; runtime evidence required from a QEMU+OVMF environment).
+
+Evidence (sandbox, 2026-12-10):
+- `make clean && make && make test` EXIT 0 (host tests pass: harness/string/console/printf cases + image builder test).
+- `build/kernel.elf` links with Phase 2 symbols (`gdt_init/idt_init/isr_dispatch/pit_init/cpu_init/lapic_init/ioapic_init/context_switch/isr_stub_table`).
+- QEMU smoke not run here: `qemu-system-x86_64` missing (B-001), OVMF missing (B-002). Use `make qemu-smoke` on a provisioned host; prefer `--marker "MYOS: phase2 ok"` for Phase 2 runtime evidence.
 
 ### Phase 3 — Memory Management
 **Status:** NOT STARTED

@@ -19,6 +19,15 @@
 #include <kernel/serial.h>
 #include <kernel/string.h>
 #include <kernel/types.h>
+#include <kernel/gdt.h>
+#include <kernel/idt.h>
+#include <kernel/pic.h>
+#include <kernel/pit.h>
+#include <kernel/cpu.h>
+#include <kernel/apic.h>
+#include <kernel/ioapic.h>
+#include <kernel/percpu.h>
+#include <kernel/printf.h>
 
 /* -------------------------------------------------------------------------- */
 /* Limine protocol requests (v8 API style)                                    */
@@ -311,6 +320,61 @@ static void init_console_from_limine(void) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Phase 2 init                                                               */
+/* -------------------------------------------------------------------------- */
+
+static void phase2_init(void) {
+    kprintf("\n[phase2] initializing CPU/interrupt subsystems...\n");
+
+    cpu_init();
+
+    gdt_init();
+    kprintf("[gdt] GDT loaded (kernel/user segments + TSS)\n");
+
+    idt_init();
+    kprintf("[idt] IDT loaded (256 gates)\n");
+
+    pic_init();
+    kprintf("[pic] PIC remapped to vectors 32-47 and masked\n");
+
+    pit_init(100);
+    kprintf("[pit] PIT initialized at %u Hz\n", pit_hz());
+
+    lapic_init(g_boot_info.hhdm_offset);
+    ioapic_init(g_boot_info.hhdm_offset, 0);
+
+    percpu_init();
+
+    /* Self-test: breakpoint exception (vector 3) should be handled and return. */
+    kprintf("[selftest] triggering breakpoint exception (int3)...\n");
+    __asm__ volatile ("int3");
+    kprintf("[selftest] breakpoint handled; resumed execution\n");
+
+    /* Self-test: enable interrupts and confirm PIT IRQ0 ticks. */
+    kprintf("[selftest] enabling interrupts for timer tick test...\n");
+    uint64_t start = pit_ticks();
+    __asm__ volatile ("sti");
+    for (volatile uint64_t spin = 0; (pit_ticks() - start) < 10 && spin < 200000000ULL; spin++) {
+        __asm__ volatile ("pause");
+    }
+    __asm__ volatile ("cli");
+    uint64_t elapsed = pit_ticks() - start;
+    int timer_ok = (elapsed >= 10);
+    if (timer_ok) {
+        kprintf("[selftest] PIT ticks observed: %lu (ok)\n", (unsigned long)elapsed);
+    } else {
+        kprintf("[selftest] PIT ticks observed: %lu (INSUFFICIENT - timer IRQ not firing)\n",
+                (unsigned long)elapsed);
+    }
+
+    if (timer_ok) {
+        kprintf("MYOS: phase2 ok\n");
+    } else {
+        kprintf("MYOS: phase2 FAIL (timer IRQ not observed)\n");
+    }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Kernel main                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -334,7 +398,10 @@ void kmain(void) {
     print_boot_diagnostics();
 
     early_puts("\nMYOS: boot ok\n");
-    early_puts("Halting (no scheduler yet).\n");
 
+    /* Phase 2: CPU/interrupt subsystem initialization + self-tests. */
+    phase2_init();
+
+    early_puts("Halting (scheduler not implemented yet).\n");
     hcf();
 }

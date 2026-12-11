@@ -2,55 +2,93 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1 skeleton)
+**Status:** IN DEVELOPMENT (Phase 2 baseline implemented; Phase 1 boot path VERIFIED in QEMU)
 
-The kernel is a minimal freestanding x86_64 ELF64 binary. It currently:
+The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI)
 - initializes COM1 serial output
-- initializes a basic framebuffer console
+- initializes a basic framebuffer console (RGB framebuffer)
 - reads Limine boot information (memory map, HHDM, kernel address, bootloader info)
 - prints boot diagnostics
-- halts
+- detects CPU features via CPUID/MSR
+- installs its own GDT (kernel/user segments) and TSS (IST1 for double fault)
+- installs an IDT with 256 ISR/IRQ stubs and C dispatch
+- remaps/masks the legacy 8259 PIC (IRQ0-15 -> vectors 32-47)
+- initializes PIT channel 0 for periodic IRQ0 ticks
+- records LAPIC detection/MSR-enable state (MMIO register access deferred)
+- records IOAPIC address groundwork (MMIO probe/routing deferred; ACPI MADT needed)
+- initializes BSP per-CPU groundwork (GS base MSR)
+- provides a minimal `context_switch` stack-swap primitive (groundwork for scheduler)
+- provides `kprintf`/`ksnprintf`
+- runs in-kernel self-tests: breakpoint exception (`int3`) resumes; PIT IRQ ticks observed under `sti`
+- prints `MYOS: phase2 ok` when the Phase 2 self-tests pass, then halts
 
-It does **not** yet implement interrupts, memory management, scheduling, syscalls, drivers (beyond serial/console), filesystems, or user mode.
+It does **not** yet implement: paging/memory manager, scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, or SMP.
 
 ## Entry path
 
 - `kernel/arch/x86_64/entry.S` — `_start`, stack setup, calls `kmain()`
-- `kernel/arch/x86_64/boot.c` — Limine requests, boot info capture, diagnostics, halt
+- `kernel/arch/x86_64/boot.c` — Limine requests, boot info capture, diagnostics, Phase 2 init, halt
+- `kernel/arch/x86_64/gdt.c` / `gdt_load.S` — GDT/TSS install
+- `kernel/arch/x86_64/idt.c` / `isr_stubs.S` / `isr.c` — IDT, exception/IRQ dispatch
+- `kernel/arch/x86_64/pic.c` — 8259 PIC remap/mask/EOI
+- `kernel/arch/x86_64/pit.c` — PIT IRQ0 periodic tick counter
+- `kernel/arch/x86_64/cpu.c` — CPUID/MSR/feature detection
+- `kernel/arch/x86_64/apic.c` — LAPIC detection/MSR groundwork (MMIO deferred)
+- `kernel/arch/x86_64/ioapic.c` — IOAPIC address recording groundwork (MMIO/routing deferred)
+- `kernel/arch/x86_64/percpu.c` — BSP per-CPU state + GS base
+- `kernel/arch/x86_64/context_switch.S` — callee-saved stack switch primitive
 
 ## Source layout (current)
 
 ```
 kernel/
   arch/x86_64/
-    entry.S      Entry point
-    boot.c       Early C boot code / diagnostics
-    serial.c     COM1 serial driver
-    console.c    Framebuffer text console
+    entry.S          Entry point
+    boot.c           Early C boot code / diagnostics / Phase 2 init
+    serial.c         COM1 serial driver
+    console.c        Framebuffer text console
+    gdt.c            GDT/TSS setup
+    gdt_load.S       lgdt/ltr/segment reload
+    idt.c            IDT setup
+    isr_stubs.S      256 exception/IRQ entry stubs
+    isr.c            Exception/IRQ dispatch + diagnostics
+    pic.c            8259 PIC driver
+    pit.c            PIT timer driver
+    cpu.c            CPUID/MSR/feature detection
+    apic.c           LAPIC groundwork
+    ioapic.c         IOAPIC groundwork
+    percpu.c         BSP per-CPU state
+    context_switch.S Minimal context switch
   include/
-    limine.h     Vendored Limine v8 protocol header
+    limine.h         Vendored Limine v8 protocol header
     kernel/
-      boot.h
-      console.h
-      io.h
-      serial.h
-      string.h
-      types.h
+      apic.h boot.h console.h context.h cpu.h gdt.h idt.h io.h ioapic.h
+      isr.h percpu.h pic.h pit.h printf.h serial.h string.h types.h
   lib/
-    string.c     Freestanding string/memory helpers
+    printf.c         Minimal kprintf/ksnprintf
+    string.c         Freestanding string/memory helpers
 ```
 
 ## Build
 
 ```sh
 make
+make test
 make verify
 ```
 
 ## Debug output
 
 - Serial: COM1 (0x3F8), 115200 8N1
-- Framebuffer: 8x8 ASCII console (if Limine provides a framebuffer)
+- Framebuffer: 8x8 ASCII console (if Limine provides an RGB framebuffer)
 
-The boot marker `MYOS: boot ok` is printed to serial/console when early boot completes.
+Boot markers:
+- `MYOS: boot ok` — early boot/diagnostics completed (Phase 1 marker)
+- `MYOS: phase2 ok` — Phase 2 self-tests passed (breakpoint exception resumed + PIT IRQ ticks observed)
+
+## Notes / limitations
+
+- APIC/IOAPIC MMIO access is intentionally deferred: Limine HHDM guarantees coverage for memory-map regions, not arbitrary MMIO. MMIO mapping policy will be made explicit in Phase 3.
+- PIT is the active timer source; PIC remains the active IRQ controller. APIC timer/IOAPIC routing are deferred.
+- The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.

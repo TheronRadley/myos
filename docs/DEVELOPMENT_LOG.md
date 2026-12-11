@@ -129,3 +129,49 @@ make run-headless
 ### Status
 - Phase 1 acceptance criteria met (UEFI boot + kernel entry + boot info diagnostics verified).
 - Remaining small follow-up: invalid boot-config negative tests.
+
+## 2026-12-10 — Phase 2 (CPU/Interrupts baseline) — implemented, QEMU runtime blocked
+
+### Session context
+- Branch: `arena/be18c2bb-myos` (base `91af260`, Phase 1 verified)
+- Starting point: commit `390d53c` (Phase 1 docs marked verified)
+
+### What was done
+- Added Phase 2 kernel CPU/interrupt groundwork (real code, wired into build):
+  - `kernel/arch/x86_64/gdt.c` + `gdt_load.S`: GDT (null/kernel code+data/user data+code/TSS) and TSS (IST1 for double fault), `lgdt`/segment reload/`ltr`.
+  - `kernel/arch/x86_64/idt.c` + `isr_stubs.S` + `isr.c`: 256 IDT gates, 256 ASM ISR/IRQ stubs, common C dispatch, exception names/diagnostics (register dump, CR2 for #PF), fatal-halt policy, breakpoint returns for self-test.
+  - `kernel/arch/x86_64/pic.c`: 8259 PIC remap to vectors 32-47, mask/unmask, EOI, cascade handling.
+  - `kernel/arch/x86_64/pit.c`: PIT channel 0 periodic IRQ0 handler + tick counter (default 100 Hz in init).
+  - `kernel/arch/x86_64/cpu.c`: CPUID vendor/brand/feature detection and MSR/CR helpers.
+  - `kernel/arch/x86_64/apic.c`: LAPIC detection and IA32_APIC_BASE MSR enable check (MMIO register access intentionally deferred).
+  - `kernel/arch/x86_64/ioapic.c`: IOAPIC address recording groundwork (MMIO probe/routing intentionally deferred; ACPI MADT needed).
+  - `kernel/arch/x86_64/percpu.c`: BSP per-CPU struct and GS_BASE MSR setup.
+  - `kernel/arch/x86_64/context_switch.S`: minimal callee-saved context switch primitive.
+  - `kernel/lib/printf.c` + `kernel/include/kernel/printf.h`: minimal `kprintf`/`ksnprintf`.
+- Wired Phase 2 init into `kmain()` (`kernel/arch/x86_64/boot.c`) after Phase 1 diagnostics:
+  `cpu_init -> gdt_init -> idt_init -> pic_init -> pit_init(100) -> lapic_init -> ioapic_init -> percpu_init -> int3 self-test -> STI+PIT tick observation -> CLI -> "MYOS: phase2 ok" (or fail marker)`.
+- Added host test `tests/host/test_printf.c` and wired it into `make test`.
+- Updated `tests/integration/qemu_smoke.py` to support `--marker` and to report `MYOS: phase2 ok` presence (default required marker remains `MYOS: boot ok`).
+- Updated docs (`README.md`, `ROADMAP.md`, `docs/KERNEL.md`, `docs/KNOWN_LIMITATIONS.md`, `CHANGELOG.md`).
+
+### Safety/deferral decisions made during implementation
+- LAPIC/IOAPIC MMIO register reads/writes were deferred. Limine HHDM guarantees coverage for memory-map regions, not arbitrary MMIO; without an explicit MMIO mapping policy/paging control, MMIO probing risks a page fault. MSR detection/address recording is kept as real groundwork.
+- ISR frame struct was limited to ring-0 entry fields (no SS/RSP) because CPU pushes SS/RSP only on privilege change; the stub already handles iretq correctly for both cases.
+- Stack alignment is forced before `isr_dispatch` call in the common ISR stub (SysV ABI safety).
+
+### Build/test results (sandbox)
+- `make clean && make` — PASS.
+- `make test` — PASS (host tests pass, including printf; image builder test passes).
+- `make verify` — PASS (ELF64, entry/symbols/LOAD segments confirmed; Phase 2 symbols present).
+- `make qemu-smoke` — **SKIP** (no `qemu-system-x86_64`, no OVMF; B-001/B-002).
+
+### Not verified (honest)
+- No QEMU runtime evidence for Phase 2 in this sandbox. The `int3` + PIT IRQ self-test path is wired in code but has not been executed under QEMU here.
+- APIC timer/HPET/IOAPIC IRQ routing not implemented.
+- SMP not implemented.
+
+### Next steps
+1. Run on a QEMU+OVMF host: `make clean && make && make image && make qemu-smoke` (or run manually and capture serial log). For Phase 2 evidence prefer `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /path/to/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase2 ok"`.
+2. Confirm serial log shows: GDT/IDT/PIC/PIT init lines, CPU feature line, breakpoint handled, PIT ticks observed, `MYOS: phase2 ok`.
+3. If timer IRQ is not observed in QEMU, debug PIC/IRQ path before marking Phase 2 verified.
+4. After runtime evidence, mark Phase 2 VERIFIED and start Phase 3 (physical/virtual memory manager).
