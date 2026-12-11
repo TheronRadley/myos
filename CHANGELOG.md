@@ -86,3 +86,17 @@ Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
 - VMM switched to kernel PML4 (HHDM 4GiB mapped, kernel mapped).
 - Heap initialized (2MiB mapped, 16MiB max).
 - PMM/VMM/heap self-tests passed and `MYOS: phase3 ok` printed.
+
+### Phase 4 - Hardware Abstraction and Drivers (2026-12-10, IN DEVELOPMENT slice)
+
+Added:
+- ACPI foundation (`kernel/arch/x86_64/acpi.c`): Limine RSDP request capture, RSDP/RSDT/XSDT validation, table signature listing.
+- PCI enumeration (`kernel/arch/x86_64/pci.c`): mechanism #1 config-space reads and device listing.
+- CMOS RTC driver (`kernel/arch/x86_64/rtc.c`): time read/print.
+- PS/2 keyboard driver (`kernel/arch/x86_64/keyboard.c`): IRQ1 handler, set 1 scancode mapping, key-event ring buffer.
+- `inw/outw/inl/outl` port I/O helpers in `kernel/include/kernel/io.h`.
+- Phase 4 boot-path diagnostics and `MYOS: phase4 ok` marker.
+
+Pending:
+- QEMU runtime verification for this slice.
+- Remaining Phase 4 scope (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use).

@@ -29,6 +29,7 @@ struct boot_info {
     uint64_t    memmap_total_usable;
     uint64_t    memmap_total_bytes;
     uint32_t    memmap_count;
+    uint64_t    rsdp_addr; /* virtual/physical address as provided by Limine */
     struct boot_memmap_entry memmap[BOOT_MEMMAP_MAX];
 };
 

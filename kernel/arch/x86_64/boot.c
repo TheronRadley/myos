@@ -31,6 +31,10 @@
 #include <kernel/pmm.h>
 #include <kernel/vmm.h>
 #include <kernel/heap.h>
+#include <kernel/keyboard.h>
+#include <kernel/rtc.h>
+#include <kernel/pci.h>
+#include <kernel/acpi.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -77,6 +81,13 @@ static volatile struct limine_kernel_address_request kernel_address_request = {
 __attribute__((used, section(".limine_requests")))
 static volatile struct limine_bootloader_info_request bootloader_info_request = {
     .id = LIMINE_BOOTLOADER_INFO_REQUEST,
+    .revision = 0,
+    .response = NULL
+};
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_rsdp_request rsdp_request = {
+    .id = LIMINE_RSDP_REQUEST,
     .revision = 0,
     .response = NULL
 };
@@ -191,6 +202,10 @@ static void capture_boot_info(void) {
     if (kernel_address_request.response != NULL) {
         g_boot_info.kernel_phys_base = kernel_address_request.response->physical_base;
         g_boot_info.kernel_virt_base = kernel_address_request.response->virtual_base;
+    }
+
+    if (rsdp_request.response != NULL) {
+        g_boot_info.rsdp_addr = (uint64_t)(uintptr_t)rsdp_request.response->address;
     }
 
     g_boot_info.memmap_count = 0;
@@ -524,6 +539,57 @@ static void phase3_init(void) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Phase 4 init                                                               */
+/* -------------------------------------------------------------------------- */
+
+static void phase4_init(void) {
+    kprintf("\n[phase4] initializing hardware/driver foundations...\n");
+
+    acpi_init(g_boot_info.rsdp_addr, g_boot_info.hhdm_offset);
+    pci_init();
+    rtc_init();
+    keyboard_init();
+
+    int ok = 1;
+    if (pci_device_count() == 0) {
+        kprintf("[selftest] PCI: no devices found (unexpected on QEMU)\n");
+        ok = 0;
+    } else {
+        kprintf("[selftest] PCI: %lu device(s) found\n", (unsigned long)pci_device_count());
+    }
+
+    struct rtc_time t;
+    if (rtc_read(&t) != 0) {
+        kprintf("[selftest] RTC: read failed\n");
+        ok = 0;
+    } else {
+        /* Basic sanity: month 1-12, day 1-31, hour <= 23, min/sec <= 59 */
+        if (t.month < 1 || t.month > 12 || t.day < 1 || t.day > 31 ||
+            t.hour > 23 || t.minute > 59 || t.second > 59) {
+            kprintf("[selftest] RTC: invalid time %04u-%02u-%02u %02u:%02u:%02u\n",
+                    (unsigned)t.year, (unsigned)t.month, (unsigned)t.day,
+                    (unsigned)t.hour, (unsigned)t.minute, (unsigned)t.second);
+            ok = 0;
+        } else {
+            kprintf("[selftest] RTC: read ok (%04u-%02u-%02u %02u:%02u:%02u)\n",
+                    (unsigned)t.year, (unsigned)t.month, (unsigned)t.day,
+                    (unsigned)t.hour, (unsigned)t.minute, (unsigned)t.second);
+        }
+    }
+
+    /* Keyboard: controller status port should be readable. */
+    uint8_t kbd_status = inb(0x64);
+    kprintf("[selftest] keyboard: status=0x%02x irq_count=%lu (driver initialized)\n",
+            (unsigned)kbd_status, (unsigned long)keyboard_irq_count());
+
+    if (ok) {
+        kprintf("MYOS: phase4 ok\n");
+    } else {
+        kprintf("MYOS: phase4 FAIL\n");
+    }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Kernel main                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -553,6 +619,9 @@ void kmain(void) {
 
     /* Phase 3: memory management (PMM/VMM/heap) + self-tests. */
     phase3_init();
+
+    /* Phase 4: hardware/driver foundations + self-tests. */
+    phase4_init();
 
     early_puts("Halting (scheduler not implemented yet).\n");
     hcf();

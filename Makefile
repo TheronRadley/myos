@@ -82,6 +82,10 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/ioapic.c \
 	kernel/arch/x86_64/percpu.c \
 	kernel/arch/x86_64/vmm.c \
+	kernel/arch/x86_64/keyboard.c \
+	kernel/arch/x86_64/rtc.c \
+	kernel/arch/x86_64/pci.c \
+	kernel/arch/x86_64/acpi.c \
 	kernel/mm/pmm.c \
 	kernel/mm/heap.c \
 	kernel/lib/string.c \

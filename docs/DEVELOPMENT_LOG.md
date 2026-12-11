@@ -263,3 +263,38 @@ Key serial evidence (user-provided):
 ### Next steps
 1. Start Phase 4 (Hardware Abstraction and Drivers): device model, PCI enumeration, keyboard input, RTC, improved console, ACPI foundations.
 2. Keep MMIO mapping policy explicit before using LAPIC/IOAPIC MMIO beyond current groundwork.
+
+## 2026-12-10 — Phase 4 (Hardware/Drivers baseline slice) — IN DEVELOPMENT
+
+### Session context
+- Branch: `arena/161153f3-myos` (from `ef38253` / main, which contains verified Phase 1/2/3)
+- Starting point: Phase 3 VERIFIED.
+
+### What was done (slice)
+- Added ACPI foundation (`kernel/arch/x86_64/acpi.c`, `kernel/include/kernel/acpi.h`):
+  - Added Limine RSDP request in boot.c and captured `rsdp_addr` in `boot_info`.
+  - Validates RSDP signature/checksum, locates RSDT/XSDT, validates table checksum, lists ACPI table signatures.
+- Added PCI enumeration (`kernel/arch/x86_64/pci.c`, `kernel/include/kernel/pci.h`):
+  - Mechanism #1 config-space reads (`0xCF8/0xCFC`), bus/slot/function scan, multifunction/bridge handling, device listing.
+- Added CMOS RTC driver (`kernel/arch/x86_64/rtc.c`, `kernel/include/kernel/rtc.h`):
+  - Reads RTC registers with update-in-progress handling and BCD/12h conversion; prints time.
+- Added PS/2 keyboard driver (`kernel/arch/x86_64/keyboard.c`, `kernel/include/kernel/keyboard.h`):
+  - IRQ1 handler, set 1 scancode translation (basic ASCII/modifiers/extended keys), ring buffer/key-event API.
+- Extended `kernel/include/kernel/io.h` with 16/32-bit port I/O (`inw/outw/inl/outl`).
+- Wired Phase 4 init/diagnostics into `kmain()` (ACPI/PCI/RTC/keyboard + basic checks) and `MYOS: phase4 ok` marker.
+
+### Build/test results (sandbox)
+- `make clean && make` — PASS.
+- `make test` — PASS (existing host tests + image builder test).
+
+### Not verified (honest)
+- No QEMU runtime evidence for this Phase 4 slice in sandbox (no qemu/OVMF).
+- Keyboard interrupt behavior not runtime-tested (headless smoke cannot type keys).
+- Phase 4 overall scope is not complete (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use still pending).
+
+### Next steps
+1. Run on QEMU+OVMF host:
+   `make clean && make && make image && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"`.
+2. Confirm serial log shows ACPI RSDP/tables, PCI device list, RTC time, keyboard init, and `MYOS: phase4 ok`.
+3. Manually test keyboard input in graphical QEMU (`make run ...`) and observe key IRQ/characters (follow-up instrumentation may be needed).
+4. Continue Phase 4 with a real device/driver registry and selected next driver (block/ACPI MADT/input refinement) before claiming phase complete.

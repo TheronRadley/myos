@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — next to execute
+- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline slice implemented/host-tested; QEMU runtime verification pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2 CPU/interrupt baseline plus Phase 3 PMM/VMM/heap baseline and self-tests; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation slice (ACPI RSDP/RSDT/XSDT discovery, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs.
 
 ## Phase plan
 
@@ -148,9 +148,25 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** NOT STARTED
+**Status:** IN DEVELOPMENT (2026-12-10, baseline slice implemented/host-tested; QEMU runtime verification pending)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
+
+Slice completed in code (this session):
+- [x] ACPI foundation: Limine RSDP request + RSDP/RSDT/XSDT validation and table-signature listing
+- [x] PCI enumeration (mechanism #1 config-space reads), device listing
+- [x] CMOS RTC read/print
+- [x] PS/2 keyboard driver (IRQ1, scancode set 1, ring buffer/key events)
+- [x] Port I/O helpers extended (`inw/outw/inl/outl`)
+- [x] Boot-path wiring + diagnostics (`MYOS: phase4 ok` marker)
+- [x] Host build/tests pass in sandbox
+- [ ] QEMU runtime verification (`MYOS: phase4 ok`) — pending
+- [ ] Formal device/driver registry/model
+- [ ] Block-device interface
+- [ ] USB/network architecture
+- [ ] Broader ACPI table parsing/use (MADT etc.)
+
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress).
 
 ### Phase 5 — Process and Thread Management
 **Status:** NOT STARTED

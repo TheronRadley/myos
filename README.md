@@ -14,9 +14,9 @@ verified are described as complete.
 
 ## Current status
 
-- **Phase:** Phase 1 — VERIFIED. Phase 2 — VERIFIED. Phase 3 — VERIFIED (PMM/VMM/heap + self-tests confirmed in QEMU). Phase 4 next.
-- **Kernel:** freestanding x86_64 kernel (builds, links, ELF-verified); boots in QEMU through Phase 3; PMM/VMM/heap baseline verified
-- **Boot:** Limine v8 UEFI boot path works; serial diagnostics print bootloader/memory map and `MYOS: boot ok` / `MYOS: phase2 ok` / `MYOS: phase3 ok`
+- **Phase:** Phase 1 — VERIFIED. Phase 2 — VERIFIED. Phase 3 — VERIFIED (PMM/VMM/heap + self-tests confirmed in QEMU). Phase 4 — IN DEVELOPMENT (ACPI/PCI/RTC/keyboard baseline slice implemented; QEMU runtime verification pending).
+- **Kernel:** freestanding x86_64 kernel (builds, links, ELF-verified); boots in QEMU through Phase 3; Phase 4 driver-foundation slice is host-built/tested but not yet QEMU-verified
+- **Boot:** Limine v8 UEFI boot path works; serial diagnostics print bootloader/memory map and `MYOS: boot ok` / `MYOS: phase2 ok` / `MYOS: phase3 ok` (Phase 4 adds `MYOS: phase4 ok` when its slice passes)
 - **User space:** not started
 - **Persistent storage:** not started
 - **Networking:** not started
