@@ -36,6 +36,7 @@
 #include <kernel/pci.h>
 #include <kernel/acpi.h>
 #include <kernel/vga_text.h>
+#include <kernel/device.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -362,8 +363,11 @@ static void phase2_init(void) {
     pit_init(100);
     kprintf("[pit] PIT initialized at %u Hz\n", pit_hz());
 
-    lapic_init(g_boot_info.hhdm_offset);
-    ioapic_init(g_boot_info.hhdm_offset, 0);
+    /*
+     * LAPIC/IOAPIC groundwork: detect/report only. Full MMIO enable/routing
+     * is done in Phase 4 after ACPI MADT parsing.
+     */
+    lapic_init(g_boot_info.hhdm_offset, 0);
 
     percpu_init();
 
@@ -545,11 +549,68 @@ static void phase3_init(void) {
 
 static void phase4_init(void) {
     kprintf("\n[phase4] initializing hardware/driver foundations...\n");
+    device_registry_init();
 
+    /* ACPI discovery (RSDP/RSDT/XSDT). */
     acpi_init(g_boot_info.rsdp_addr, g_boot_info.hhdm_offset);
+    if (acpi_available()) {
+        device_register("acpi", DEVICE_TYPE_ACPI, "acpi", 0xFFFF);
+    }
+
+    /* Parse MADT for LAPIC/IOAPIC/ISA IRQ overrides. */
+    struct madt_info madt;
+    k_memset(&madt, 0, sizeof(madt));
+    int have_madt = (acpi_parse_madt(&madt) == 0);
+
+    /*
+     * Prefer IOAPIC+LAPIC routing when MADT provides an IOAPIC.
+     * This keeps PIC as fallback for systems without a usable MADT/IOAPIC.
+     */
+    int apic_routing = 0;
+    if (have_madt && madt.ioapic_count > 0) {
+        uint64_t lapic_phys = madt.lapic_address ? (uint64_t)madt.lapic_address : lapic_phys_addr();
+        lapic_init(g_boot_info.hhdm_offset, lapic_phys);
+        if (lapic_enable() == 0) {
+            const struct madt_ioapic_info *io = &madt.ioapics[0];
+            ioapic_init(g_boot_info.hhdm_offset, io->address, io->gsi_base);
+            if (ioapic_is_ready()) {
+                uint8_t dest = (uint8_t)lapic_id();
+                /* Route PIT (IRQ0). Handler was registered in Phase 2. */
+                ioapic_route_isa_irq(0, dest, &madt, 0);
+                /* IRQ1 routed after keyboard handler registration below. */
+                pic_disable();
+                apic_routing = 1;
+                kprintf("[irq] using IOAPIC+LAPIC routing (PIC disabled)\n");
+                device_register("lapic", DEVICE_TYPE_INTERRUPT, "lapic", 0xFFFF);
+                device_register("ioapic", DEVICE_TYPE_INTERRUPT, "ioapic", 0xFFFF);
+            }
+        }
+    }
+    if (!apic_routing) {
+        kprintf("[irq] using legacy PIC routing\n");
+        device_register("pic", DEVICE_TYPE_INTERRUPT, "pic8259", 0xFFFF);
+    }
+
     pci_init();
+    device_register("pci", DEVICE_TYPE_PCI, "pci", 0xFFFF);
+
     rtc_init();
+    device_register("rtc", DEVICE_TYPE_RTC, "cmos-rtc", 0xFFFF);
+
     keyboard_init();
+    device_register("keyboard", DEVICE_TYPE_KEYBOARD, "ps2kbd", 1);
+
+    /* Unmask keyboard IRQ1 via IOAPIC after handler is registered. */
+    if (apic_routing && ioapic_is_ready()) {
+        uint8_t dest = (uint8_t)lapic_id();
+        ioapic_route_isa_irq(1, dest, &madt, 0);
+    }
+
+    device_register("com1", DEVICE_TYPE_SERIAL, "uart16550", 4);
+    device_register("console", DEVICE_TYPE_CONSOLE, "fbcon+vgatext", 0xFFFF);
+    device_register("pit", DEVICE_TYPE_TIMER, "pit8254", 0);
+
+    device_dump();
 
     int ok = 1;
     if (pci_device_count() == 0) {
@@ -587,6 +648,48 @@ static void phase4_init(void) {
         kprintf("MYOS: phase4 ok\n");
     } else {
         kprintf("MYOS: phase4 FAIL\n");
+    }
+}
+
+static void keyboard_echo_loop(void) {
+    kprintf("\n[kbd] Interactive keyboard echo (PS/2). Type to see characters; ESC to halt.\n");
+    kprintf("[kbd] (In graphical QEMU window, focus the window and type.)\n> ");
+    __asm__ volatile ("sti");
+    for (;;) {
+        __asm__ volatile ("hlt");
+        struct key_event ev;
+        while (keyboard_poll(&ev)) {
+            if (!ev.pressed) continue;
+            if (ev.key == KEY_ESCAPE) {
+                kprintf("\n[kbd] ESC pressed. Halting.\n");
+                return;
+            }
+            if (ev.key == KEY_ENTER) {
+                kprintf("\n> ");
+                continue;
+            }
+            if (ev.key == KEY_BACKSPACE) {
+                kprintf("\b");
+                continue;
+            }
+            if (ev.key >= 0x20 && ev.key <= 0x7E) {
+                char c = (char)ev.key;
+                kprintf("%c", c);
+                continue;
+            }
+            /* Non-printable special key: show a short tag. */
+            if (ev.key >= KEY_F1 && ev.key <= KEY_F12) {
+                kprintf("[F%u]", (unsigned)(ev.key - KEY_F1 + 1));
+            } else if (ev.key == KEY_UP) {
+                kprintf("[UP]");
+            } else if (ev.key == KEY_DOWN) {
+                kprintf("[DOWN]");
+            } else if (ev.key == KEY_LEFT) {
+                kprintf("[LEFT]");
+            } else if (ev.key == KEY_RIGHT) {
+                kprintf("[RIGHT]");
+            }
+        }
     }
 }
 
@@ -628,7 +731,9 @@ void kmain(void) {
     /* Phase 4: hardware/driver foundations + self-tests. */
     phase4_init();
 
+    /* Minimal interactive proof: echo PS/2 keyboard input to VGA/serial. */
+    keyboard_echo_loop();
+
     early_puts("Halting (scheduler not implemented yet).\n");
     hcf();
 }
-

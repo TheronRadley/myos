@@ -89,6 +89,7 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/acpi.c \
 	kernel/mm/pmm.c \
 	kernel/mm/heap.c \
+	kernel/core/device.c \
 	kernel/lib/string.c \
 	kernel/lib/printf.c
 
@@ -107,7 +108,9 @@ HOST_TEST_SRCS := \
 	tests/host/test_console.c \
 	tests/host/test_printf.c \
 	tests/host/test_pmm.c \
-	tests/host/test_vga_text.c
+	tests/host/test_vga_text.c \
+	tests/host/test_device.c \
+	tests/host/test_madt.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -184,6 +187,14 @@ $(TEST_BUILD_DIR)/test_pmm: tests/host/test_pmm.c kernel/mm/pmm.c
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_vga_text: tests/host/test_vga_text.c kernel/arch/x86_64/vga_text.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_device: tests/host/test_device.c kernel/core/device.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_madt: tests/host/test_madt.c kernel/arch/x86_64/acpi.c kernel/lib/string.c kernel/lib/printf.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 

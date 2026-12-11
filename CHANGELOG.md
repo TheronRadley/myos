@@ -111,3 +111,22 @@ Fixed after first BIOS smoke:
 Pending:
 - Remaining Phase 4 scope (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use).
 - UEFI/OVMF re-smoke on this exact commit not re-run (no known regression; framebuffer console path unchanged).
+
+### Phase 4 - MADT/APIC routing + device registry + keyboard echo (2026-12-11, implemented/host-tested; QEMU pending)
+
+Added:
+- ACPI MADT parsing (`madt_parse`/`acpi_parse_madt`) for LAPIC address, IOAPIC entries, LAPIC CPU entries, and Interrupt Source Override (ISO) mapping; `madt_irq_to_gsi()` resolves ISA IRQ -> GSI/flags.
+- LAPIC MMIO enable path (`lapic_enable`) with SVR/TPR setup and LAPIC EOI support.
+- IOAPIC initialization/redirection programming (GSI routing for PIT IRQ0 and keyboard IRQ1, ISO polarity/trigger flags, mask/unmask, PIC-disable fallback path).
+- Minimal device/driver registry (`kernel/core/device.c`) with register/list/dump.
+- In-kernel PS/2 keyboard interactive echo loop after `MYOS: phase4 ok` (type in graphical QEMU; ESC halts) for real keypress proof.
+- Host tests: `tests/host/test_madt.c`, `tests/host/test_device.c`.
+
+Changed:
+- `isr_dispatch` sends LAPIC EOI when APIC routing is active (PIC EOI fallback otherwise).
+- `keyboard_init` avoids PIC unmask when IOAPIC routing is active.
+- Phase 4 boot path now parses MADT, enables IOAPIC+LAPIC routing when available, registers devices, and falls back to PIC if not.
+
+Pending:
+- QEMU runtime verification of IOAPIC/LAPIC routing and interactive keyboard echo.
+- Remaining Phase 4 scope (block-device interface, USB/network architecture, broader ACPI table use beyond MADT).

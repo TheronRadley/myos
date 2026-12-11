@@ -141,3 +141,134 @@ void acpi_init(uint64_t rsdp_addr, uint64_t hhdm_offset) {
     }
     kprintf("\n");
 }
+
+/* -------------------------------------------------------------------------- */
+/* MADT parsing                                                               */
+/* -------------------------------------------------------------------------- */
+
+int madt_parse(const struct acpi_sdt_header *madt, struct madt_info *out) {
+    if (!madt || !out) return -1;
+    k_memset(out, 0, sizeof(*out));
+
+    if (k_memcmp(madt->signature, "APIC", 4) != 0) {
+        kprintf("[acpi] MADT signature mismatch\n");
+        return -1;
+    }
+    if (madt->length < sizeof(struct acpi_sdt_header) + 8) {
+        kprintf("[acpi] MADT too small\n");
+        return -1;
+    }
+
+    const uint8_t *base = (const uint8_t *)madt;
+    /* Local APIC address is at offset 36, flags at 40 */
+    uint32_t lapic_addr;
+    uint32_t flags;
+    k_memcpy(&lapic_addr, base + 36, sizeof(lapic_addr));
+    k_memcpy(&flags, base + 40, sizeof(flags));
+    out->lapic_address = lapic_addr;
+    out->flags = flags;
+
+    size_t off = sizeof(struct acpi_sdt_header) + 8;
+    while (off + 2 <= madt->length) {
+        uint8_t type = base[off];
+        uint8_t len = base[off + 1];
+        if (len < 2 || off + len > madt->length) {
+            kprintf("[acpi] MADT entry invalid (type=%u len=%u off=%lu)\n",
+                    (unsigned)type, (unsigned)len, (unsigned long)off);
+            break;
+        }
+
+        const uint8_t *e = base + off;
+        switch (type) {
+            case MADT_ENTRY_LAPIC: {
+                if (len >= 8 && out->lapic_count < MADT_MAX_LAPICS) {
+                    struct madt_lapic_info *li = &out->lapics[out->lapic_count++];
+                    li->processor_id = e[2];
+                    li->apic_id = e[3];
+                    k_memcpy(&li->flags, e + 4, 4);
+                    li->valid = 1;
+                }
+                break;
+            }
+            case MADT_ENTRY_IOAPIC: {
+                if (len >= 12 && out->ioapic_count < MADT_MAX_IOAPICS) {
+                    struct madt_ioapic_info *io = &out->ioapics[out->ioapic_count++];
+                    io->id = e[2];
+                    /* e[3] reserved */
+                    k_memcpy(&io->address, e + 4, 4);
+                    k_memcpy(&io->gsi_base, e + 8, 4);
+                    io->valid = 1;
+                }
+                break;
+            }
+            case MADT_ENTRY_ISO: {
+                if (len >= 10 && out->iso_count < MADT_MAX_ISO) {
+                    struct madt_iso *iso = &out->isos[out->iso_count++];
+                    iso->bus = e[2];
+                    iso->irq_source = e[3];
+                    k_memcpy(&iso->gsi, e + 4, 4);
+                    k_memcpy(&iso->flags, e + 8, 2);
+                    iso->valid = 1;
+                }
+                break;
+            }
+            case MADT_ENTRY_LAPIC_ADDR_OVR: {
+                if (len >= 12) {
+                    uint64_t addr64;
+                    k_memcpy(&addr64, e + 4, 8);
+                    out->lapic_address = (uint32_t)addr64; /* keep low 32; usually <4GiB */
+                    kprintf("[acpi] MADT LAPIC address override: 0x%lx\n", (unsigned long)addr64);
+                }
+                break;
+            }
+            default:
+                /* Ignore other entry types for now (NMI, x2APIC, etc.) */
+                break;
+        }
+
+        off += len;
+    }
+
+    kprintf("[acpi] MADT: lapic=0x%x flags=0x%x ioapics=%lu isos=%lu lapics=%lu\n",
+            (unsigned)out->lapic_address, (unsigned)out->flags,
+            (unsigned long)out->ioapic_count, (unsigned long)out->iso_count,
+            (unsigned long)out->lapic_count);
+    for (size_t i = 0; i < out->ioapic_count; i++) {
+        const struct madt_ioapic_info *io = &out->ioapics[i];
+        kprintf("[acpi]  ioapic id=%u addr=0x%x gsi_base=%u\n",
+                (unsigned)io->id, (unsigned)io->address, (unsigned)io->gsi_base);
+    }
+    for (size_t i = 0; i < out->iso_count; i++) {
+        const struct madt_iso *iso = &out->isos[i];
+        kprintf("[acpi]  iso bus=%u irq=%u -> gsi=%u flags=0x%x\n",
+                (unsigned)iso->bus, (unsigned)iso->irq_source,
+                (unsigned)iso->gsi, (unsigned)iso->flags);
+    }
+
+    return 0;
+}
+
+int acpi_parse_madt(struct madt_info *out) {
+    if (!out) return -1;
+    k_memset(out, 0, sizeof(*out));
+    if (!g_available) return -1;
+    const struct acpi_sdt_header *madt = acpi_find("APIC");
+    if (!madt) {
+        kprintf("[acpi] MADT (APIC) table not found\n");
+        return -1;
+    }
+    return madt_parse(madt, out);
+}
+
+uint32_t madt_irq_to_gsi(const struct madt_info *madt, uint8_t irq, uint16_t *out_flags) {
+    if (out_flags) *out_flags = 0; /* default: conforming (edge, active high) */
+    if (!madt) return irq;
+    for (size_t i = 0; i < madt->iso_count; i++) {
+        const struct madt_iso *iso = &madt->isos[i];
+        if (iso->valid && iso->bus == 0 && iso->irq_source == irq) {
+            if (out_flags) *out_flags = iso->flags;
+            return iso->gsi;
+        }
+    }
+    return irq;
+}

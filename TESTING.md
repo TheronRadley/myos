@@ -85,6 +85,10 @@ make run-bios          # graphical
 make run-bios-headless # serial stdio only
 ```
 
+Manual keyboard proof (after `MYOS: phase4 ok` the kernel enters a PS/2 echo loop):
+- Run `make run-bios` (or `make run`) graphically, focus the QEMU window, type keys.
+- Typed characters should appear on the VGA/serial console; `ESC` halts the kernel.
+
 ### 4. Kernel / in-OS tests (later phases)
 
 Purpose: run tests inside MyOS itself (interrupt handling, syscall behavior,
@@ -129,9 +133,11 @@ Future additions:
 | `tests/host/test_printf.c` | host unit | PASS (includes width/zero-padding regression) |
 | `tests/host/test_pmm.c` | host unit | PASS |
 | `tests/host/test_vga_text.c` | host unit | PASS |
+| `tests/host/test_device.c` | host unit | PASS |
+| `tests/host/test_madt.c` | host unit | PASS |
 | `tests/host/test_image_builder.py` | host unit | PASS |
 | Build + ELF verification | build check | PASS |
-| QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run BIOS/SeaBIOS QEMU, 2026-12-10; not reproducible in sandbox) |
+| QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS for baseline slice (user-run BIOS/SeaBIOS QEMU, 2026-12-10; not reproducible in sandbox). New MADT/IOAPIC routing + keyboard echo slice: **not yet QEMU-verified**. |
 
 ## Environment limitations (Phase 0 audit)
 

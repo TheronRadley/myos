@@ -322,3 +322,42 @@ Key serial evidence (user-provided):
 - Phase 4 baseline slice is **QEMU-verified** on BIOS/SeaBIOS (serial marker + user-confirmed VGA text display).
 - UEFI/OVMF was not re-smoked on this exact commit (no known regression; framebuffer console path unchanged).
 - Remaining Phase 4 scope still pending: formal device/driver registry/model, block-device interface, USB/network architecture, fuller ACPI/MADT/HPET use, interactive keyboard runtime evidence.
+
+## 2026-12-11 — Phase 4 slice: MADT/APIC routing + device registry + keyboard echo (implemented, QEMU pending)
+
+### Session context
+- Branch: `arena/ae924361-myos` (active), branched from `ecef137` (main, includes merged PR #5 / Phase 4 baseline slice).
+- Starting point: Phase 4 baseline slice QEMU-verified (BIOS/SeaBIOS, `MYOS: phase4 ok`).
+
+### What was done
+- ACPI/MADT:
+  - Extended `kernel/include/kernel/acpi.h` and `kernel/arch/x86_64/acpi.c` with MADT structures and parsing (`madt_parse`, `acpi_parse_madt`).
+  - Parses LAPIC address, LAPIC CPU entries, IOAPIC entries, and Interrupt Source Override (ISO) entries.
+  - Added `madt_irq_to_gsi()` for ISA IRQ -> GSI/flags resolution (identity fallback when no ISO).
+- LAPIC/IOAPIC routing groundwork:
+  - Reworked LAPIC (`kernel/arch/x86_64/apic.c`, `kernel/include/kernel/apic.h`) to support physical-address override and MMIO enable (`lapic_enable`), SVR/TPR setup, LAPIC ID read, and LAPIC EOI.
+  - Reworked IOAPIC (`kernel/arch/x86_64/ioapic.c`, `kernel/include/kernel/ioapic.h`) to initialize from MADT IOAPIC info, read version/max redirs, mask entries, program redirection entries, and route ISA IRQs with ISO polarity/trigger flags.
+  - `isr_dispatch` now sends LAPIC EOI when LAPIC routing is enabled, otherwise PIC EOI.
+  - Phase 4 boot path (`kernel/arch/x86_64/boot.c`) parses MADT; when an IOAPIC is available it enables LAPIC, programs IOAPIC routes for PIT IRQ0 and keyboard IRQ1, then disables PIC. Falls back to legacy PIC routing when MADT/IOAPIC is unavailable.
+  - `keyboard_init` no longer unmasks PIC IRQ1 when IOAPIC routing is active.
+- Device registry:
+  - Added minimal registry (`kernel/include/kernel/device.h`, `kernel/core/device.c`) with register/get/dump/type-name helpers.
+  - Phase 4 registers ACPI/PIC-or-LAPIC+IOAPIC/PCI/RTC/keyboard/COM1/console/PIT devices for diagnostics.
+- Keyboard interactive proof:
+  - Added `keyboard_echo_loop()` after `MYOS: phase4 ok`: enables interrupts, waits for IRQs (`hlt`), echoes PS/2 keypresses to VGA/serial, ESC halts. Intended for graphical QEMU manual proof.
+
+### Tests/build
+- `make clean && make -j4` — PASS.
+- `make test` — PASS (existing host tests + image builder + new `test_madt` and `test_device`).
+
+### Not verified (honest)
+- No QEMU runtime verification in this sandbox (no `qemu-system-x86_64`/OVMF/KVM).
+- IOAPIC+LAPIC routing path not runtime-verified (especially PIT IRQ0 override -> GSI2 on QEMU q35, keyboard IRQ1 routing, LAPIC EOI behavior).
+- Interactive keyboard echo not runtime-verified (requires graphical QEMU keypress).
+- The smoke marker `MYOS: phase4 ok` is still printed before the echo loop, so existing smoke tests should remain compatible, but this was not runtime-confirmed.
+
+### Next steps
+1. Run BIOS smoke: `python3 tests/integration/qemu_smoke.py --image dist/myos.img --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"` (or the UEFI smoke command) and confirm the log shows MADT parsing, IOAPIC/LAPIC routing, and the existing `MYOS: phase4 ok` marker.
+2. Run graphical QEMU (`make run-bios` or `make run`) and type keys to confirm `[kbd] Interactive keyboard echo` shows characters on VGA/serial; press ESC to halt.
+3. If PIT/keyboard IRQs stop firing under IOAPIC routing, debug GSI override/redirection/EOI path before claiming verification.
+4. Continue Phase 4 with a block-device interface + first QEMU-friendly block driver (virtio-blk or ATA PIO) for Phase 6 filesystem groundwork.

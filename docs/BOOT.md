@@ -24,8 +24,8 @@
    - prints `MYOS: boot ok`
    - runs Phase 2 CPU/interrupt init + self-tests, prints `MYOS: phase2 ok`
    - runs Phase 3 PMM/VMM/heap init + self-tests, prints `MYOS: phase3 ok`
-   - runs Phase 4 ACPI/PCI/RTC/keyboard init + checks, prints `MYOS: phase4 ok`
-   - halts (scheduler not implemented yet)
+   - runs Phase 4 ACPI/PCI/RTC/keyboard init + checks (MADT parse; IOAPIC+LAPIC routing when available, else PIC fallback), prints `MYOS: phase4 ok`
+   - enters a minimal PS/2 keyboard echo loop (type to echo; ESC halts)
 
 ## Limine protocol requests (current)
 
@@ -60,6 +60,7 @@ boot/limine/kernel.elf    MyOS kernel
 - Host unit tests: `make test` (PASS)
 - QEMU UEFI boot (Phases 1–3): VERIFIED (user-provided OVMF serial logs)
 - QEMU BIOS boot (Phase 4 baseline slice): VERIFIED (user-provided BIOS/SeaBIOS serial log; `MYOS: phase4 ok`; VGA text output visually confirmed)
+- MADT/IOAPIC routing + keyboard echo slice (2026-12-11): host-built/tested only; QEMU runtime verification pending
 
 ## Known limitations
 
