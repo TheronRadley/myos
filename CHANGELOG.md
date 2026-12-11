@@ -175,13 +175,16 @@ Verified (user-run QEMU, 2026-12-11):
 Pending:
 - Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG, HPET timer programming).
 
-### Phase 4 - FADT parsing + PM timer probe (2026-12-12, implemented/host-tested; QEMU pending)
+### Phase 4 - FADT parsing + PM timer probe (2026-12-12, QEMU-verified)
 
 Added:
 - ACPI FADT (`FACP`) parsing (`acpi_parse_fadt` / `acpi_parse_fadt_table`): SCI/SMI command, PM1a/PM1b control blocks, PM timer block/length, boot architecture flags, FADT flags, reset register/value, century register, DSDT/X_DSDT address.
 - Boot-time FADT discovery/logging in Phase 4 init: registers `fadt` device when present; probes ACPI PM timer (I/O port read, delta check) and registers `pm-timer` when available.
 - Host tests: FADT parse/reject cases in `tests/host/test_acpi_tables.c`.
 
+Verified (user-run QEMU, 2026-12-11):
+- OVMF smoke: FADT parsed (`sci_int=9 smi_cmd=0xb2 pm1a=0x604 pm_tmr=0x608(len=4) reset=supported i/o addr=0xcf9 val=0xf century=50`); PM timer counter advanced (`delta=99093`), `[selftest] PM timer: counter read ok`; `MYOS: block ok` smoke PASS.
+- BIOS/SeaBIOS interactive: PM timer counter advanced (`delta=263614`); `MYOS: block ok`, `MYOS: phase4 ok`; keyboard echo worked.
+
 Pending:
-- QEMU runtime verification of FADT/PM timer boot logs.
 - Remaining Phase 4 scope (USB/network architecture, HPET timer programming / broader ACPI use such as reset action / AML/power management).

@@ -506,3 +506,16 @@ Key serial evidence (user-provided):
 ### Notes / pending
 - QEMU runtime verification pending (expect FADT log + PM timer advancing on QEMU).
 - No ACPI enable/reset action and no AML interpretation; PM timer is only probed read-only.
+
+## 2026-12-11 — Phase 4 FADT/PM-timer QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran OVMF smoke (`--marker "MYOS: block ok"`) and BIOS/SeaBIOS interactive (`make run-bios-blk`) on WSL2/Win11.
+
+Key serial evidence (user-provided):
+- OVMF: `[acpi] FADT: sci_int=9 smi_cmd=0xb2 acpi_en=2/3 pm1a=0x604 pm_tmr=0x608(len=4) ... reset=supported(i/o=1 addr=0xcf9 val=0xf) century=50`; `[acpi] PM timer: port=0x608 bits=24 t1=0xdcc762 t2=0xde4a77 delta=99093 advancing`; `[selftest] PM timer: counter read ok`; smoke PASS (`MYOS: block ok`).
+- BIOS/SeaBIOS: PM timer counter advanced (`delta=263614`); `[selftest] PM timer: counter read ok`; `MYOS: block ok`; `MYOS: phase4 ok`; keyboard echo worked.
+
+### Status
+- FADT parsing and ACPI PM timer probe are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI use (HPET timer programming, ACPI reset action, AML/power management).

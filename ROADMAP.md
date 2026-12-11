@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM slices QEMU-verified; FADT/PM-timer parsing+probe slice implemented/host-tested, QEMU verification pending; USB/network scope still pending)
+- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM + FADT/PM-timer slices QEMU-verified; USB/network scope still pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT/HPET/MCFG/FADT parsing, PCI enumeration with optional ECAM/MMCONFIG config access, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop, block-device interface, virtio-blk legacy PCI driver, HPET counter MMIO probe, ACPI PM-timer probe) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11). Virtio-blk block slice is VERIFIED (QEMU BIOS/SeaBIOS with attached virtio-blk test disk, 2026-12-11; `MYOS: block ok`, LBA0 read matched test signature). HPET/MCFG/ECAM slice is VERIFIED (user-run QEMU OVMF smoke + BIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, MCFG ECAM enabled, PCI/virtio-blk still working).
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT/HPET/MCFG/FADT parsing, PCI enumeration with optional ECAM/MMCONFIG config access, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop, block-device interface, virtio-blk legacy PCI driver, HPET counter MMIO probe, ACPI PM-timer probe) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11). Virtio-blk block slice is VERIFIED (QEMU BIOS/SeaBIOS with attached virtio-blk test disk, 2026-12-11; `MYOS: block ok`, LBA0 read matched test signature). HPET/MCFG/ECAM slice is VERIFIED (user-run QEMU OVMF smoke + BIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, MCFG ECAM enabled, PCI/virtio-blk still working). FADT/PM-timer slice is VERIFIED (user-run QEMU OVMF smoke + BIOS interactive with virtio-blk disk, 2026-12-11; FADT parsed, PM timer counter advancing).
 
 ## Phase plan
 
@@ -148,7 +148,7 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM slices QEMU-verified; 2026-12-12 FADT/PM-timer parsing+probe implemented/host-tested, QEMU verification pending)
+**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM + FADT/PM-timer slices QEMU-verified)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
 
@@ -172,12 +172,12 @@ Completed slices:
 - [x] HPET ACPI table parsing + MMIO counter probe (host-tested)
 - [x] MCFG ACPI table parsing + PCI ECAM/MMCONFIG config-access path (host-tested)
 - [x] QEMU runtime verification of HPET/MCFG/ECAM boot logs — VERIFIED (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-11; HPET counter advancing; MCFG ECAM enabled at 0xE0000000 on OVMF / 0xB0000000 on SeaBIOS; PCI enumeration and virtio-blk still working)
-- [x] FADT (FACP) parsing + PM-timer info/probe (host-tested; QEMU verification pending)
-- [ ] QEMU runtime verification of FADT/PM-timer boot logs — pending
+- [x] FADT (FACP) parsing + PM-timer info/probe (host-tested)
+- [x] QEMU runtime verification of FADT/PM-timer boot logs — VERIFIED (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-11; FADT parsed, PM timer 24-bit counter advancing at 0x608)
 - [ ] USB/network architecture
 - [ ] Broader ACPI table use beyond MADT/HPET/MCFG/FADT (e.g. HPET timer programming, ACPI reset action, AML/power management)
 
-Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline, MADT/APIC routing + keyboard echo, virtio-blk block, and HPET/MCFG/ECAM slices are QEMU-verified; FADT/PM-timer slice is host-tested pending QEMU evidence; USB/network and broader ACPI use remain.
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline, MADT/APIC routing + keyboard echo, virtio-blk block, HPET/MCFG/ECAM, and FADT/PM-timer slices are QEMU-verified; USB/network and broader ACPI use remain.
 
 ### Phase 5 — Process and Thread Management
 **Status:** NOT STARTED
