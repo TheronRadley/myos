@@ -4,14 +4,13 @@ This document records important limitations honestly. It is updated as the proje
 
 ## Environment / verification limitations (current)
 
-- **No QEMU runtime verification in this sandbox.** `qemu-system-x86_64` is not installed and cannot be installed via apt (Debian mirrors not in allowed hosts). Phase 2 QEMU runtime verification (exception/timer IRQ) is BLOCKED here.
-- **No OVMF firmware in this sandbox.** OVMF can be fetched from GitHub when QEMU is available.
+- **No QEMU/OVMF in this sandbox.** `qemu-system-x86_64` and OVMF are not installed and cannot be installed via apt (Debian mirrors not in allowed hosts). Runtime QEMU tests cannot be executed inside this sandbox.
 - **No GDB.** Interactive debugging is not available in this sandbox.
-- **Phase 1 boot verification evidence is external:** Phase 1 was verified from a user-run QEMU/OVMF serial log on WSL2/Windows 11 (recorded in `docs/DEVELOPMENT_LOG.md`). That evidence is not reproducible inside this sandbox.
+- **Phase 1/2 boot verification evidence is external:** Phase 1 and Phase 2 were verified from user-run QEMU/OVMF serial logs on WSL2/Windows 11 (recorded in `docs/DEVELOPMENT_LOG.md`). That evidence is not reproducible inside this sandbox.
 
 ## Kernel limitations (current)
 
-- Kernel reaches Phase 2 baseline (GDT/TSS, IDT, ISR/IRQ dispatch, PIC, PIT, CPU feature detection, APIC/IOAPIC groundwork, breakpoint/timer self-tests) but Phase 2 runtime behavior is **not QEMU-verified in this sandbox**.
+- Kernel reaches Phase 2 baseline (GDT/TSS, IDT, ISR/IRQ dispatch, PIC, PIT, CPU feature detection, APIC/IOAPIC groundwork, breakpoint/timer self-tests). Phase 2 baseline is QEMU-verified (user-provided serial log); this sandbox still cannot run QEMU itself.
 - No paging/PMM/VMM/heap (uses Limine-provided paging; no MMIO mapping policy yet).
 - No scheduler/processes.
 - No syscall interface.

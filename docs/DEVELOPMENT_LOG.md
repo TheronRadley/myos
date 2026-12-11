@@ -175,3 +175,27 @@ make run-headless
 2. Confirm serial log shows: GDT/IDT/PIC/PIT init lines, CPU feature line, breakpoint handled, PIT ticks observed, `MYOS: phase2 ok`.
 3. If timer IRQ is not observed in QEMU, debug PIC/IRQ path before marking Phase 2 verified.
 4. After runtime evidence, mark Phase 2 VERIFIED and start Phase 3 (physical/virtual memory manager).
+
+## 2026-12-10 — Phase 2 QEMU runtime verification (user-provided evidence)
+
+### Evidence
+- User ran MyOS in QEMU (UEFI/OVMF, headless serial) on Windows 11 + WSL2 Ubuntu.
+- Command used (from user report): `make run-headless OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd` after `make clean && make && make image`.
+
+Key serial evidence (user-provided):
+- Boot/Phase 1: Limine 8.7.0 loaded kernel (phys `0xfe01000`, virt `0xffffffff80000000`, entry `0xffffffff80001000`), memory map printed, `MYOS: boot ok`.
+- CPU detection: `vendor=AuthenticAMD family=15 model=107 stepping=1`, `brand=QEMU Virtual CPU version 2.5+`, `features: apic=yes x2apic=no msr=yes tsc=yes sse2=yes`.
+- Subsystem init: `[gdt] GDT loaded (kernel/user segments + TSS)`, `[idt] IDT loaded (256 gates)`, `[pic] PIC remapped to vectors 32-47 and masked`, `[pit] PIT initialized at 100 Hz`.
+- APIC/IOAPIC groundwork: `[apic] LAPIC detected phys=0xfee00000 msr_enabled=yes (MMIO deferred)`, `[ioapic] no MADT address yet; using fallback 0xfec00000 (not probed)`, `[ioapic] mapped at virt=0xffff8000fec00000 (deferred probe/routing)`, `[cpu] percpu initialized (bsp index=0)`.
+- Exception handling: `[EXCEPTION] Breakpoint (#BP) at rip=0xffffffff800024bb` followed by `[selftest] breakpoint handled; resumed execution`.
+- Timer IRQ handling: `[selftest] enabling interrupts for timer tick test...` then `[selftest] PIT ticks observed: 10 (ok)`.
+- Completion: `MYOS: phase2 ok` and `Halting (scheduler not implemented yet).`
+
+### Status
+- Phase 2 acceptance target met: CPU exception and timer interrupt handling work in QEMU.
+- Phase 2 marked **VERIFIED** (user-provided QEMU/OVMF serial log).
+- Deferred (not required for this baseline): APIC timer/HPET, IOAPIC MMIO routing/ACPI MADT, SMP, full paging/MMIO mapping policy.
+
+### Next steps
+1. Start Phase 3 (Memory Management): physical memory manager from Limine memory map, paging/virtual memory manager, kernel heap, memory diagnostics.
+2. Keep MMIO mapping policy explicit before enabling LAPIC/IOAPIC MMIO register access.

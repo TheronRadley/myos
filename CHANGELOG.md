@@ -45,7 +45,7 @@ Fixed:
 Blocked:
 - QEMU/OVMF runtime boot verification (no `qemu-system-x86_64`/OVMF in environment).
 
-### Phase 2 - CPU Architecture and Interrupts (2026-12-10, baseline implemented; QEMU runtime BLOCKED in sandbox)
+### Phase 2 - CPU Architecture and Interrupts (2026-12-10, VERIFIED by user QEMU/OVMF evidence)
 
 Added:
 - GDT/TSS setup (kernel/user segments, TSS with IST1 double-fault stack).
@@ -53,7 +53,7 @@ Added:
 - Exception/IRQ C dispatch with register diagnostics and fatal halt policy.
 - 8259 PIC remap/mask/EOI and PIT IRQ0 periodic tick driver.
 - CPU feature detection (CPUID/MSR helpers, vendor/brand/features).
-- LAPIC detection/MSR-enable groundwork and IOAPIC address-recording groundwork (MMIO access deferred).
+- LAPIC detection/MSR-read groundwork and IOAPIC address-recording groundwork (MMIO access deferred).
 - BSP per-CPU groundwork and minimal context-switch primitive.
 - Minimal `kprintf`/`ksnprintf`.
 - In-kernel breakpoint (`int3`) and PIT-tick self-tests wired into boot path.
@@ -63,5 +63,8 @@ Changed:
 - `kmain()` now initializes Phase 2 subsystems after Phase 1 diagnostics and reports `MYOS: phase2 ok` when self-tests pass.
 - QEMU smoke test accepts `--marker` and reports Phase 2 marker presence.
 
-Blocked:
-- QEMU/OVMF runtime verification of exception + timer IRQ behavior (no `qemu-system-x86_64`/OVMF in sandbox).
+Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
+- GDT/IDT/PIC/PIT/CPU init executed.
+- Breakpoint exception (`int3`) dispatched and returned to execution.
+- PIT IRQ0 ticks observed under STI (`10` ticks).
+- Kernel printed `MYOS: phase2 ok` and halted cleanly.
