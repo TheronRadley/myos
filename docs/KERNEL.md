@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block + HPET/MCFG/ECAM slices QEMU-verified)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block + HPET/MCFG/ECAM slices QEMU-verified; FADT/PM-timer host-tested)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI path) and also boots via Limine BIOS/SeaBIOS path (`make run-bios`) when BIOS stages are installed
@@ -26,7 +26,7 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - initializes PMM (bitmap, Limine usable memory map), VMM (own PML4, kernel+HHDM 4GiB mapping, CR3 switch), and kernel heap (`kmalloc`/`kfree`/`kzalloc`)
 - runs Phase 3 self-tests (PMM alloc/free + R/W, VMM map/write/read/unmap, heap alloc/free)
 - prints `MYOS: phase3 ok` when Phase 3 self-tests pass
-- discovers ACPI tables (RSDP/RSDT/XSDT signature+checksum validation, table listing; MADT/HPET/MCFG parsing)
+- discovers ACPI tables (RSDP/RSDT/XSDT signature+checksum validation, table listing; MADT/HPET/MCFG/FADT parsing)
 - parses MADT (LAPIC/IOAPIC addresses, ISO mappings) and can route PIT/keyboard IRQs via IOAPIC+LAPIC (falls back to PIC)
 - enumerates PCI devices (mechanism #1 config space)
 - initializes CMOS RTC and reads current time
@@ -54,7 +54,7 @@ It does **not** yet implement: scheduler/processes, syscalls, user mode, filesys
 - `kernel/arch/x86_64/vmm.c` — 4-level paging / kernel address space
 - `kernel/mm/pmm.c` — physical frame bitmap allocator
 - `kernel/mm/heap.c` — kernel heap (`kmalloc`/`kfree`/`kzalloc`)
-- `kernel/arch/x86_64/acpi.c` — ACPI RSDP/RSDT/XSDT discovery/validation + MADT/HPET/MCFG parsing
+- `kernel/arch/x86_64/acpi.c` — ACPI RSDP/RSDT/XSDT discovery/validation + MADT/HPET/MCFG/FADT parsing
 - `kernel/arch/x86_64/pci.c` — PCI mechanism #1 enumeration
 - `kernel/arch/x86_64/rtc.c` — CMOS RTC
 - `kernel/arch/x86_64/keyboard.c` — PS/2 keyboard IRQ1 driver
@@ -86,7 +86,7 @@ kernel/
     percpu.c         BSP per-CPU state
     context_switch.S Minimal context switch
     vmm.c            Virtual memory manager (paging)
-    acpi.c           ACPI table discovery (MADT/HPET/MCFG)
+    acpi.c           ACPI table discovery (MADT/HPET/MCFG/FADT)
     pci.c            PCI enumeration
     rtc.c            CMOS RTC driver
     keyboard.c       PS/2 keyboard driver
@@ -131,6 +131,7 @@ Boot markers:
 
 - LAPIC/IOAPIC MMIO access is used when MADT provides an IOAPIC (Phase 4 routing groundwork). This relies on the kernel HHDM mapping covering the first 4GiB physical range. QEMU-verified on 2026-12-11 (MADT/ISO parsing, IOAPIC+LAPIC routing, PIT/keyboard IRQ routing, keyboard echo).
 - HPET MMIO counter probe uses HHDM mapping (requires HPET base < 4GiB). QEMU-verified on 2026-12-11 (OVMF + BIOS/SeaBIOS; counter advancing; ECAM enabled for PCI config access).
+- FADT/PM-timer probe reads the legacy ACPI PM timer I/O port when present (host-tested; QEMU verification pending).
 - PIT remains the active timer source. When MADT/IOAPIC is available, PIT/keyboard IRQs are routed via IOAPIC+LAPIC and PIC is disabled; otherwise legacy PIC routing is used.
 - APIC timer not implemented. HPET is parsed/probed (read-only counter check) but not used as a timer interrupt source.
 - The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.

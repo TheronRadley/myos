@@ -154,6 +154,7 @@ Future additions:
 | QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-10/2026-12-11; not reproducible in sandbox). Includes MADT/APIC routing + keyboard echo verification. |
 | QEMU virtio-blk smoke (`MYOS: block ok`) | integration | PASS (user-run QEMU BIOS/SeaBIOS with virtio-blk test disk, 2026-12-11; not reproducible in sandbox) |
 | QEMU HPET/MCFG/ECAM boot evidence | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, ECAM enabled, PCI/virtio-blk/phase4 markers still ok; not reproducible in sandbox) |
+| QEMU FADT/PM-timer boot evidence | integration | NOT RUN in sandbox (pending user QEMU verification; expect `[acpi] FADT: ...`, `[acpi] PM timer: ... advancing`, `[selftest] PM timer: counter read ok`) |
 
 ## Environment limitations (Phase 0 audit)
 

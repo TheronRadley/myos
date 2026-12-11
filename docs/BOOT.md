@@ -24,7 +24,7 @@
    - prints `MYOS: boot ok`
    - runs Phase 2 CPU/interrupt init + self-tests, prints `MYOS: phase2 ok`
    - runs Phase 3 PMM/VMM/heap init + self-tests, prints `MYOS: phase3 ok`
-   - runs Phase 4 ACPI/PCI/RTC/keyboard/block init + checks (MADT/HPET/MCFG parse; IOAPIC+LAPIC routing when available, else PIC fallback; ECAM config when MCFG provides a usable window; virtio-blk LBA0 self-test when present), prints `MYOS: phase4 ok`
+   - runs Phase 4 ACPI/PCI/RTC/keyboard/block init + checks (MADT/HPET/MCFG/FADT parse; IOAPIC+LAPIC routing when available, else PIC fallback; ECAM config when MCFG provides a usable window; HPET/PM-timer counter probes when present; virtio-blk LBA0 self-test when present), prints `MYOS: phase4 ok`
    - enters a minimal PS/2 keyboard echo loop (type to echo; ESC halts)
 
 ## Limine protocol requests (current)

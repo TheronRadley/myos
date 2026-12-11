@@ -134,6 +134,92 @@ TEST(test_mcfg_rejects_no_entries) {
     ASSERT_EQ_INT(acpi_parse_mcfg((const struct acpi_sdt_header *)buf, &info), -1);
 }
 
+static size_t build_fake_fadt(uint8_t *buf, size_t cap) {
+    k_memset(buf, 0, cap);
+    k_memcpy(buf + 0, "FACP", 4);
+    buf[8] = 6; /* revision */
+
+    write_u32(buf + 40, 0x12345000u); /* DSDT (32-bit) */
+    write_u16(buf + 46, 9);           /* SCI_INT */
+    write_u32(buf + 48, 0xB2u);       /* SMI_CMD */
+    buf[52] = 0xA0; /* ACPI_ENABLE */
+    buf[53] = 0xA1; /* ACPI_DISABLE */
+    write_u32(buf + 64, 0x0604u);     /* PM1a_CNT_BLK */
+    write_u32(buf + 68, 0x0000u);     /* PM1b_CNT_BLK */
+    write_u32(buf + 76, 0x0608u);     /* PM_TMR_BLK */
+    buf[91] = 4;                      /* PM_TMR_LEN */
+    buf[108] = 50;                    /* CENTURY CMOS reg */
+    write_u16(buf + 109, 0x0003u);    /* IAPC_BOOT_ARCH: legacy + 8042 */
+    write_u32(buf + 112, (1u << 10) | (1u << 8)); /* Flags: RESET_REG_SUP | TMR_VAL_EXT */
+
+    /* RESET_REG GAS at 116: system I/O space, addr 0xCF9 */
+    buf[116] = 1;  /* address_space_id = system I/O */
+    buf[117] = 8;  /* bit width */
+    buf[118] = 0;  /* bit offset */
+    buf[119] = 0;  /* access size */
+    write_u64(buf + 120, 0xCF9u);
+    buf[128] = 0x06; /* RESET_VALUE */
+
+    /* X_DSDT at 140 */
+    write_u64(buf + 140, 0x0000000087654000ULL);
+
+    size_t len = 244; /* typical ACPI 2+ FADT size */
+    write_u32(buf + 4, (uint32_t)len);
+    return len;
+}
+
+TEST(test_fadt_parse_basic) {
+    uint8_t buf[256];
+    build_fake_fadt(buf, sizeof(buf));
+
+    struct acpi_fadt_info info;
+    int rc = acpi_parse_fadt((const struct acpi_sdt_header *)buf, &info);
+    ASSERT_EQ_INT(rc, 0);
+    ASSERT_TRUE(info.valid == 1);
+    ASSERT_EQ_U64(info.sci_int, 9);
+    ASSERT_EQ_U64(info.smi_cmd, 0xB2);
+    ASSERT_EQ_U64(info.acpi_enable, 0xA0);
+    ASSERT_EQ_U64(info.acpi_disable, 0xA1);
+    ASSERT_EQ_U64(info.pm1a_cnt_blk, 0x0604);
+    ASSERT_EQ_U64(info.pm1b_cnt_blk, 0x0000);
+    ASSERT_EQ_U64(info.pm_tmr_blk, 0x0608);
+    ASSERT_EQ_U64(info.pm_tmr_len, 4);
+    ASSERT_EQ_U64(info.century, 50);
+    ASSERT_EQ_U64(info.iapc_boot_arch, 0x0003);
+    ASSERT_EQ_U64(info.flags & ACPI_FADT_RESET_REG_SUP, ACPI_FADT_RESET_REG_SUP);
+    ASSERT_EQ_U64(info.flags & ACPI_FADT_TMR_VAL_EXT, ACPI_FADT_TMR_VAL_EXT);
+    ASSERT_EQ_U64(info.reset_reg.address_space_id, 1);
+    ASSERT_EQ_U64(info.reset_reg.address, 0xCF9);
+    ASSERT_EQ_U64(info.reset_value, 0x06);
+    ASSERT_EQ_U64(info.dsdt_address, 0x0000000087654000ULL);
+}
+
+TEST(test_fadt_parse_uses_dsdt32_when_no_x_dsdt) {
+    uint8_t buf[256];
+    build_fake_fadt(buf, sizeof(buf));
+    /* zero X_DSDT */
+    write_u64(buf + 140, 0);
+    struct acpi_fadt_info info;
+    ASSERT_EQ_INT(acpi_parse_fadt((const struct acpi_sdt_header *)buf, &info), 0);
+    ASSERT_EQ_U64(info.dsdt_address, 0x12345000u);
+}
+
+TEST(test_fadt_rejects_bad_sig) {
+    uint8_t buf[256];
+    build_fake_fadt(buf, sizeof(buf));
+    buf[0] = 'X';
+    struct acpi_fadt_info info;
+    ASSERT_EQ_INT(acpi_parse_fadt((const struct acpi_sdt_header *)buf, &info), -1);
+}
+
+TEST(test_fadt_rejects_small) {
+    uint8_t buf[256];
+    build_fake_fadt(buf, sizeof(buf));
+    write_u32(buf + 4, 80); /* too small */
+    struct acpi_fadt_info info;
+    ASSERT_EQ_INT(acpi_parse_fadt((const struct acpi_sdt_header *)buf, &info), -1);
+}
+
 int main(void) {
     RUN(test_hpet_parse_basic);
     RUN(test_hpet_rejects_bad_sig);
@@ -142,5 +228,9 @@ int main(void) {
     RUN(test_mcfg_parse_basic);
     RUN(test_mcfg_rejects_bad_sig);
     RUN(test_mcfg_rejects_no_entries);
+    RUN(test_fadt_parse_basic);
+    RUN(test_fadt_parse_uses_dsdt32_when_no_x_dsdt);
+    RUN(test_fadt_rejects_bad_sig);
+    RUN(test_fadt_rejects_small);
     return test_summary("test_acpi_tables");
 }

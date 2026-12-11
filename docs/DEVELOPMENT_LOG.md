@@ -483,3 +483,26 @@ Key serial evidence (user-provided):
 ### Status
 - HPET/MCFG parsing, HPET counter probe, and PCI ECAM/MMCONFIG config access are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
 - Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG (e.g. FADT/PM timer details, HPET timer programming).
+
+## 2026-12-12 — Phase 4 FADT parsing + ACPI PM timer probe (host-tested)
+
+### Goal
+- Continue Phase 4 "broader ACPI table use" with a small, low-risk slice: parse FADT (FACP) and expose/probe the legacy ACPI PM timer.
+
+### Implemented
+- **FADT parsing** (`kernel/include/kernel/acpi.h`, `kernel/arch/x86_64/acpi.c`):
+  - `acpi_parse_fadt()` / `acpi_parse_fadt_table()` parse key FADT fields (SCI/SMI command, ACPI enable/disable, PM1a/PM1b control blocks, PM timer block/length, IAPC boot arch flags, FADT flags, reset register/value, century register, DSDT/X_DSDT address).
+  - Defensive length checks for optional/extended fields.
+- **Boot integration** (`kernel/arch/x86_64/boot.c`):
+  - Parses/logs FADT during Phase 4 init.
+  - Registers `fadt` device when present.
+  - Probes ACPI PM timer via I/O port read when `PM_TMR_BLK` is present; logs delta and registers `pm-timer` device on success.
+- **Host tests**: added FADT parse/reject cases to `tests/host/test_acpi_tables.c`.
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (includes `test_acpi_tables`: 11 cases, 49 assertions, 0 failures).
+
+### Notes / pending
+- QEMU runtime verification pending (expect FADT log + PM timer advancing on QEMU).
+- No ACPI enable/reset action and no AML interpretation; PM timer is only probed read-only.

@@ -133,4 +133,51 @@ int acpi_parse_mcfg(const struct acpi_sdt_header *mcfg, struct acpi_mcfg_info *o
 /* Convenience: find MCFG table via ACPI and parse it. */
 int acpi_parse_mcfg_table(struct acpi_mcfg_info *out);
 
+/* -------------------------------------------------------------------------- */
+/* FADT (Fixed ACPI Description Table, signature 'FACP')                      */
+/* -------------------------------------------------------------------------- */
+
+/* Generic Address Structure (ACPI GAS) */
+struct acpi_gas {
+    uint8_t address_space_id;   /* 0=system memory, 1=system I/O */
+    uint8_t register_bit_width;
+    uint8_t register_bit_offset;
+    uint8_t access_size;
+    uint64_t address;
+};
+
+struct acpi_fadt_info {
+    uint32_t sci_int;
+    uint32_t smi_cmd;
+    uint8_t acpi_enable;
+    uint8_t acpi_disable;
+    uint32_t pm1a_cnt_blk;
+    uint32_t pm1b_cnt_blk;
+    uint32_t pm_tmr_blk;
+    uint8_t pm_tmr_len;
+    uint16_t iapc_boot_arch;
+    uint32_t flags;
+    struct acpi_gas reset_reg;
+    uint8_t reset_value;
+    uint8_t century;
+    uint64_t dsdt_address; /* prefers X_DSDT when present */
+    uint8_t valid;
+};
+
+/* FADT flags */
+#define ACPI_FADT_RESET_REG_SUP (1u << 10)
+#define ACPI_FADT_HW_REDUCED    (1u << 20)
+#define ACPI_FADT_TMR_VAL_EXT   (1u << 8)
+
+/* IAPC_BOOT_ARCH bits */
+#define ACPI_IAPC_LEGACY_DEVICES  (1u << 0)
+#define ACPI_IAPC_8042            (1u << 1)
+#define ACPI_IAPC_NO_VGA          (1u << 2)
+#define ACPI_IAPC_NO_MSI          (1u << 3)
+
+/* Parse a FADT ('FACP') table. Returns 0 on success. */
+int acpi_parse_fadt(const struct acpi_sdt_header *fadt, struct acpi_fadt_info *out);
+/* Convenience: find FADT table via ACPI and parse it. */
+int acpi_parse_fadt_table(struct acpi_fadt_info *out);
+
 #endif /* MYOS_KERNEL_ACPI_H */

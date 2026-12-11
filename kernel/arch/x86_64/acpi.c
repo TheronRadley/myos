@@ -401,3 +401,102 @@ int acpi_parse_mcfg_table(struct acpi_mcfg_info *out) {
     }
     return acpi_parse_mcfg(mcfg, out);
 }
+
+/* -------------------------------------------------------------------------- */
+/* FADT parsing                                                               */
+/* -------------------------------------------------------------------------- */
+
+static void acpi_parse_gas(const uint8_t *p, struct acpi_gas *out) {
+    out->address_space_id = p[0];
+    out->register_bit_width = p[1];
+    out->register_bit_offset = p[2];
+    out->access_size = p[3];
+    k_memcpy(&out->address, p + 4, 8);
+}
+
+int acpi_parse_fadt(const struct acpi_sdt_header *fadt, struct acpi_fadt_info *out) {
+    if (!fadt || !out) return -1;
+    k_memset(out, 0, sizeof(*out));
+
+    if (k_memcmp(fadt->signature, "FACP", 4) != 0) {
+        kprintf("[acpi] FADT signature mismatch\n");
+        return -1;
+    }
+    /* Minimum useful FADT: header + fields up to PM_TMR_LEN (offset 92). */
+    if (fadt->length < 92) {
+        kprintf("[acpi] FADT too small (%u)\n", (unsigned)fadt->length);
+        return -1;
+    }
+
+    const uint8_t *b = (const uint8_t *)fadt;
+    uint32_t len = fadt->length;
+
+    uint32_t dsdt32 = 0;
+    k_memcpy(&dsdt32, b + 40, 4);
+    out->dsdt_address = dsdt32;
+
+    {
+        uint16_t sci = 0;
+        k_memcpy(&sci, b + 46, 2);
+        out->sci_int = sci;
+    }
+    k_memcpy(&out->smi_cmd, b + 48, 4);
+    out->acpi_enable = b[52];
+    out->acpi_disable = b[53];
+    k_memcpy(&out->pm1a_cnt_blk, b + 64, 4);
+    k_memcpy(&out->pm1b_cnt_blk, b + 68, 4);
+    k_memcpy(&out->pm_tmr_blk, b + 76, 4);
+    out->pm_tmr_len = b[91];
+
+    if (len >= 109) out->century = b[108];
+    if (len >= 112) {
+        k_memcpy(&out->iapc_boot_arch, b + 109, 2);
+    }
+    if (len >= 116) {
+        k_memcpy(&out->flags, b + 112, 4);
+    }
+    if (len >= 129) {
+        acpi_parse_gas(b + 116, &out->reset_reg);
+        out->reset_value = b[128];
+    }
+    if (len >= 148) {
+        uint64_t x_dsdt = 0;
+        k_memcpy(&x_dsdt, b + 140, 8);
+        if (x_dsdt != 0) out->dsdt_address = x_dsdt;
+    }
+
+    out->valid = 1;
+
+    kprintf("[acpi] FADT: sci_int=%u smi_cmd=0x%x acpi_en=%u/%u pm1a=0x%x pm_tmr=0x%x(len=%u)\n",
+            (unsigned)out->sci_int, (unsigned)out->smi_cmd,
+            (unsigned)out->acpi_enable, (unsigned)out->acpi_disable,
+            (unsigned)out->pm1a_cnt_blk, (unsigned)out->pm_tmr_blk,
+            (unsigned)out->pm_tmr_len);
+    kprintf("[acpi] FADT: flags=0x%x reset=%s(i/o=%u addr=0x%lx val=0x%x) century=%u dsdt=0x%lx\n",
+            (unsigned)out->flags,
+            (out->flags & ACPI_FADT_RESET_REG_SUP) ? "supported" : "not-advertised",
+            (unsigned)out->reset_reg.address_space_id,
+            (unsigned long)out->reset_reg.address,
+            (unsigned)out->reset_value,
+            (unsigned)out->century,
+            (unsigned long)out->dsdt_address);
+    kprintf("[acpi] FADT: boot_arch=0x%x (8042=%s legacy=%s vga=%s)\n",
+            (unsigned)out->iapc_boot_arch,
+            (out->iapc_boot_arch & ACPI_IAPC_8042) ? "yes" : "no",
+            (out->iapc_boot_arch & ACPI_IAPC_LEGACY_DEVICES) ? "yes" : "no",
+            (out->iapc_boot_arch & ACPI_IAPC_NO_VGA) ? "no" : "yes");
+
+    return 0;
+}
+
+int acpi_parse_fadt_table(struct acpi_fadt_info *out) {
+    if (!out) return -1;
+    k_memset(out, 0, sizeof(*out));
+    if (!g_available) return -1;
+    const struct acpi_sdt_header *fadt = acpi_find("FACP");
+    if (!fadt) {
+        kprintf("[acpi] FADT (FACP) table not found\n");
+        return -1;
+    }
+    return acpi_parse_fadt(fadt, out);
+}

@@ -643,6 +643,35 @@ static void phase4_init(void) {
         }
     }
 
+    struct acpi_fadt_info fadt_info;
+    k_memset(&fadt_info, 0, sizeof(fadt_info));
+    int have_fadt = (acpi_parse_fadt_table(&fadt_info) == 0);
+    if (have_fadt) {
+        device_register("fadt", DEVICE_TYPE_ACPI, "acpi-fadt", 0xFFFF);
+        if (fadt_info.pm_tmr_blk != 0 && fadt_info.pm_tmr_len >= 4) {
+            uint32_t t1 = inl((uint16_t)fadt_info.pm_tmr_blk);
+            for (volatile int i = 0; i < 100000; i++) {
+                __asm__ volatile ("pause");
+            }
+            uint32_t t2 = inl((uint16_t)fadt_info.pm_tmr_blk);
+            uint32_t mask = (fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 0xFFFFFFFFu : 0x00FFFFFFu;
+            uint32_t delta = (t2 - t1) & mask;
+            kprintf("[acpi] PM timer: port=0x%x bits=%u t1=0x%x t2=0x%x delta=%u%s\n",
+                    (unsigned)fadt_info.pm_tmr_blk,
+                    (fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 32u : 24u,
+                    (unsigned)t1, (unsigned)t2, (unsigned)delta,
+                    (delta > 0) ? " advancing" : " (not advancing)");
+            if (delta > 0) {
+                kprintf("[selftest] PM timer: counter read ok\n");
+            } else {
+                kprintf("[selftest] PM timer: counter did not advance (unexpected)\n");
+            }
+            device_register("pm-timer", DEVICE_TYPE_TIMER, "acpi-pm", 0xFFFF);
+        } else {
+            kprintf("[acpi] PM timer: not available\n");
+        }
+    }
+
     /*
      * Prefer IOAPIC+LAPIC routing when MADT provides an IOAPIC.
      * This keeps PIC as fallback for systems without a usable MADT/IOAPIC.
