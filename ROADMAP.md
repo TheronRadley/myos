@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline slice QEMU-verified; MADT/APIC routing + device registry + keyboard echo slice implemented/host-tested, QEMU verification pending)
+- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo slices QEMU-verified; broader Phase 4 scope still pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT parsing, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED from a user-run QEMU BIOS/SeaBIOS serial log (`MYOS: phase4 ok`); VGA text output was visually confirmed in the QEMU window on that BIOS path. New APIC/keyboard-echo additions are not yet QEMU-verified.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT parsing, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11; keyboard echo typed in BIOS QEMU).
 
 ## Phase plan
 
@@ -148,7 +148,7 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified on BIOS/SeaBIOS; 2026-12-11 MADT/APIC routing + device registry + keyboard echo slice implemented/host-tested, QEMU verification pending)
+**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo slice QEMU-verified; broader phase scope still pending)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
 
@@ -162,15 +162,15 @@ Completed slices:
 - [x] Boot-path wiring + diagnostics (`MYOS: phase4 ok` marker)
 - [x] QEMU runtime verification (baseline slice, `MYOS: phase4 ok`) — VERIFIED (user-run QEMU BIOS/SeaBIOS serial log, 2026-12-10; VGA text output visually confirmed in QEMU window)
 - [x] ACPI MADT parsing (LAPIC/IOAPIC/ISO entries) + IRQ source override resolution (host-tested)
-- [x] IOAPIC+LAPIC routing groundwork (IOAPIC redirection for PIT/keyboard, LAPIC enable/EOI, PIC fallback/disable path) — implemented, QEMU verification pending
+- [x] IOAPIC+LAPIC routing groundwork (IOAPIC redirection for PIT/keyboard, LAPIC enable/EOI, PIC fallback/disable path)
 - [x] Minimal device/driver registry (register/list/dump; host-tested)
-- [x] Minimal in-kernel PS/2 keyboard interactive echo loop (VGA/serial) for runtime keypress proof — implemented, QEMU verification pending
-- [ ] QEMU runtime verification of MADT/APIC routing + keyboard interactive echo — pending
+- [x] Minimal in-kernel PS/2 keyboard interactive echo loop (VGA/serial) for runtime keypress proof
+- [x] QEMU runtime verification of MADT/APIC routing + keyboard interactive echo — VERIFIED (user-run QEMU OVMF smoke `MYOS: phase4 ok` + BIOS/SeaBIOS interactive run, 2026-12-11; typed keys echoed in QEMU window)
 - [ ] Block-device interface
 - [ ] USB/network architecture
 - [ ] Broader ACPI table parsing/use beyond MADT (HPET/MCFG use, etc.)
 
-Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice acceptance (ACPI/PCI/RTC/keyboard/VGA-text diagnostics boot in QEMU) is met on BIOS/SeaBIOS; APIC routing/interactive keyboard additions still need QEMU runtime evidence.
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice and MADT/APIC routing + keyboard echo slice are QEMU-verified; remaining Phase 4 scope still pending.
 
 ### Phase 5 — Process and Thread Management
 **Status:** NOT STARTED

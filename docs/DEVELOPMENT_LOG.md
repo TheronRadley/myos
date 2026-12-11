@@ -361,3 +361,22 @@ Key serial evidence (user-provided):
 2. Run graphical QEMU (`make run-bios` or `make run`) and type keys to confirm `[kbd] Interactive keyboard echo` shows characters on VGA/serial; press ESC to halt.
 3. If PIT/keyboard IRQs stop firing under IOAPIC routing, debug GSI override/redirection/EOI path before claiming verification.
 4. Continue Phase 4 with a block-device interface + first QEMU-friendly block driver (virtio-blk or ATA PIO) for Phase 6 filesystem groundwork.
+
+## 2026-12-11 — Phase 4 MADT/APIC routing + keyboard echo QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran the OVMF/UEFI smoke test on WSL2/Windows 11:
+  - `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"`
+  - Result: `SMOKE TEST PASS: marker found: MYOS: phase4 ok` (`phase2 marker found: MYOS: phase2 ok`).
+- User then ran BIOS/SeaBIOS graphical boot (`make run-bios`) and typed into the QEMU window.
+
+Key serial evidence (user-provided):
+- ACPI/MADT: `RSDP found rev=0 oem='BOCHS '`, `RSDT has 5 table(s): FACP APIC HPET MCFG WAET`, `MADT: lapic=0xfee00000 flags=0x1 ioapics=1 isos=5 lapics=1`, ISO `irq=0 -> gsi=2 flags=0x0`.
+- APIC/IOAPIC routing: `LAPIC enabled (id=0 svr=0x1ff)`, `IOAPIC ready phys=0xfec00000 ... max_redir=23`, `route gsi=2 -> vec=0x20 ... unmasked` (PIT), `using IOAPIC+LAPIC routing (PIC disabled)`, `route gsi=1 -> vec=0x21 ... unmasked` (keyboard).
+- Device registry: 9 devices registered (acpi, lapic, ioapic, pci, rtc, keyboard, com1, console, pit).
+- Phase 4 checks: PCI 6 devices, RTC read ok, keyboard initialized (`irq_count=0` at selftest), `MYOS: phase4 ok`.
+- Interactive keyboard proof: echo prompt shown and user-typed input echoed in serial log (`hellos` then Enter produced new prompt), confirming PS/2 keypress delivery via IOAPIC-routed IRQ1.
+
+### Status
+- MADT/APIC routing + device registry + keyboard echo slice is **QEMU-verified** (OVMF smoke + BIOS interactive).
+- Remaining Phase 4 scope still pending: block-device interface, USB/network architecture, broader ACPI table use beyond MADT.

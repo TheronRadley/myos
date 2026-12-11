@@ -10,7 +10,7 @@ This document records important limitations honestly. It is updated as the proje
 
 ## Kernel limitations (current)
 
-- Kernel reaches Phase 4 baseline slice (Phase 2 CPU/interrupts + Phase 3 PMM/VMM/heap/self-tests + Phase 4 ACPI/PCI/RTC/keyboard/VGA-text diagnostics) plus a new MADT/APIC-routing/device-registry/keyboard-echo slice. Phase 1/2/3 and the Phase 4 baseline slice are QEMU-verified (user-provided serial logs); this sandbox still cannot run QEMU itself. The new MADT/APIC-routing + keyboard-echo slice is host-built/tested but **not** QEMU-verified yet.
+- Kernel reaches Phase 4 baseline slice (Phase 2 CPU/interrupts + Phase 3 PMM/VMM/heap/self-tests + Phase 4 ACPI/PCI/RTC/keyboard/VGA-text diagnostics) plus MADT/APIC-routing/device-registry/keyboard-echo work. Phase 1/2/3 and the Phase 4 slices implemented so far are QEMU-verified by user-provided logs (OVMF smoke + BIOS/SeaBIOS interactive); this sandbox still cannot run QEMU itself.
 - VGA text mode console writes to `0xB8000` (80x25) and is mirrored from kernel console output. It is visibly displayed in BIOS/VGA text boot (`make run-bios` / SeaBIOS). Under UEFI/GOP boot the framebuffer console is the displayed output; the VGA text buffer may not be visible there (serial remains authoritative).
 - PMM is a bitmap allocator capped at 4 GiB managed physical range; it uses only Limine USABLE entries and leaves bootloader-reclaimable memory reserved.
 - VMM builds its own PML4 and maps the kernel image + HHDM for the first 4 GiB (2 MiB pages). It is a minimal baseline (no W^X enforcement, no guard pages, no user address-space management, no demand paging).
@@ -21,10 +21,10 @@ This document records important limitations honestly. It is updated as the proje
 - No filesystem.
 - No block/network/USB drivers.
 - Phase 4 remains incomplete: block-device interface, USB/network architecture, and broader ACPI table use beyond MADT are still pending. The device registry is minimal (static bookkeeping only, no driver bind/probe lifecycle).
-- IOAPIC+LAPIC routing is implemented as groundwork (MADT parse, ISO resolution, PIT/keyboard redirection, LAPIC EOI, PIC disable/fallback) but not QEMU-verified. Legacy PIC remains the fallback when MADT/IOAPIC is unavailable.
+- IOAPIC+LAPIC routing is implemented (MADT parse, ISO resolution, PIT/keyboard redirection, LAPIC EOI, PIC disable/fallback) and was QEMU-verified on 2026-12-11 (IRQ0->GSI2 override, keyboard IRQ1 routed, keys echoed). Legacy PIC remains the fallback when MADT/IOAPIC is unavailable.
 - APIC timer/HPET not implemented.
 - No SMP.
-- Keyboard interactive echo is implemented for manual proof but not QEMU-verified in this sandbox.
+- Keyboard interactive echo is a minimal proof (not a shell/editor); it was manually verified in BIOS QEMU.
 - Interrupt frame supports ring-0 entries only; user-mode frame extension needed before ring 3.
 - No robust recovery from fatal exceptions (fatal exceptions halt).
 

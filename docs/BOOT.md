@@ -60,7 +60,7 @@ boot/limine/kernel.elf    MyOS kernel
 - Host unit tests: `make test` (PASS)
 - QEMU UEFI boot (Phases 1–3): VERIFIED (user-provided OVMF serial logs)
 - QEMU BIOS boot (Phase 4 baseline slice): VERIFIED (user-provided BIOS/SeaBIOS serial log; `MYOS: phase4 ok`; VGA text output visually confirmed)
-- MADT/IOAPIC routing + keyboard echo slice (2026-12-11): host-built/tested only; QEMU runtime verification pending
+- MADT/IOAPIC routing + keyboard echo slice (2026-12-11): VERIFIED (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive; IOAPIC+LAPIC routing active, typed keys echoed)
 
 ## Known limitations
 

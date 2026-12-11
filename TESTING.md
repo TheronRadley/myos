@@ -137,7 +137,7 @@ Future additions:
 | `tests/host/test_madt.c` | host unit | PASS |
 | `tests/host/test_image_builder.py` | host unit | PASS |
 | Build + ELF verification | build check | PASS |
-| QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS for baseline slice (user-run BIOS/SeaBIOS QEMU, 2026-12-10; not reproducible in sandbox). New MADT/IOAPIC routing + keyboard echo slice: **not yet QEMU-verified**. |
+| QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-10/2026-12-11; not reproducible in sandbox). Includes MADT/APIC routing + keyboard echo verification. |
 
 ## Environment limitations (Phase 0 audit)
 
