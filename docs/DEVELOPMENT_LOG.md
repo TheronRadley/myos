@@ -470,3 +470,16 @@ Key serial evidence (user-provided):
 - QEMU runtime verification pending (expect HPET/MCFG logs and ECAM-enabled PCI enumeration on QEMU q35/OVMF/SeaBIOS).
 - HPET is probed read-only; HPET timer programming/IRQ routing not implemented.
 - USB/network architecture and broader ACPI table use remain pending.
+
+## 2026-12-11 — Phase 4 HPET/MCFG/ECAM QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran OVMF smoke (`python3 tests/integration/qemu_smoke.py ... --blk-image build/test-blk.img --marker "MYOS: block ok"`) and BIOS/SeaBIOS interactive (`make run-bios-blk`) on WSL2/Win11.
+
+Key serial evidence (user-provided):
+- OVMF: `XSDT has 6 table(s): FACP APIC HPET MCFG WAET BGRT`; HPET `base=0xfed00000 rev=1 comparators=2 64-bit legacy=1 vendor=0x8086 min_tick=0`; `[hpet] counter=6530 -> 2562977 (delta=2556447) advancing`; `[selftest] HPET: counter read ok`; MCFG `seg=0 bus=0-255 base=0xe0000000`; `[pci] ECAM enabled ...`; `[pci] using ECAM/MMCONFIG config access`; 7 PCI devices enumerated; virtio-blk LBA0 read ok; `MYOS: block ok`; smoke PASS.
+- BIOS/SeaBIOS: `RSDT has 5 table(s): FACP APIC HPET MCFG WAET`; HPET counter advanced (`delta=5331542`); MCFG ECAM `base=0xb0000000`; PCI/virtio-blk still working; `MYOS: block ok`; `MYOS: phase4 ok`; keyboard echo worked (`heyyyyy!!!`).
+
+### Status
+- HPET/MCFG parsing, HPET counter probe, and PCI ECAM/MMCONFIG config access are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG (e.g. FADT/PM timer details, HPET timer programming).

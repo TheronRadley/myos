@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block slices QEMU-verified; HPET/MCFG parsing + ECAM/HPET probe host-tested)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block + HPET/MCFG/ECAM slices QEMU-verified)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI path) and also boots via Limine BIOS/SeaBIOS path (`make run-bios`) when BIOS stages are installed
@@ -130,7 +130,7 @@ Boot markers:
 ## Notes / limitations
 
 - LAPIC/IOAPIC MMIO access is used when MADT provides an IOAPIC (Phase 4 routing groundwork). This relies on the kernel HHDM mapping covering the first 4GiB physical range. QEMU-verified on 2026-12-11 (MADT/ISO parsing, IOAPIC+LAPIC routing, PIT/keyboard IRQ routing, keyboard echo).
-- HPET MMIO counter probe uses HHDM mapping (requires HPET base < 4GiB). Host-tested parser/probe logic; QEMU runtime verification pending.
+- HPET MMIO counter probe uses HHDM mapping (requires HPET base < 4GiB). QEMU-verified on 2026-12-11 (OVMF + BIOS/SeaBIOS; counter advancing; ECAM enabled for PCI config access).
 - PIT remains the active timer source. When MADT/IOAPIC is available, PIT/keyboard IRQs are routed via IOAPIC+LAPIC and PIC is disabled; otherwise legacy PIC routing is used.
 - APIC timer not implemented. HPET is parsed/probed (read-only counter check) but not used as a timer interrupt source.
 - The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.

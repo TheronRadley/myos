@@ -159,7 +159,7 @@ Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11, `make run-bios-blk` with 1MiB 
 Pending:
 - Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT).
 
-### Phase 4 - HPET/MCFG ACPI parsing + ECAM/HPET probe (2026-12-12, implemented/host-tested; QEMU pending)
+### Phase 4 - HPET/MCFG ACPI parsing + ECAM/HPET probe (2026-12-12, QEMU-verified)
 
 Added:
 - ACPI HPET table parsing (`acpi_parse_hpet` / `acpi_parse_hpet_table`): extracts base address, comparator count, 64-bit counter capability, legacy-replacement flag, vendor/minimum tick.
@@ -168,6 +168,9 @@ Added:
 - Boot-time HPET/MCFG discovery/logging in Phase 4 init: registers `hpet`/`pcie-ecam` devices when present and performs a read-only HPET main-counter probe (`[hpet] ...`, `[selftest] HPET: counter read ok` when advancing).
 - Host test: `tests/host/test_acpi_tables.c` (HPET/MCFG parser cases).
 
+Verified (user-run QEMU, 2026-12-11):
+- OVMF smoke (with virtio-blk test disk, marker `MYOS: block ok`): HPET parsed (`base=0xfed00000`, 64-bit, 2 comparators, legacy=1), counter advanced (`delta=2556447`), `[selftest] HPET: counter read ok`; MCFG parsed (`seg=0 bus=0-255 base=0xe0000000`), `[pci] ECAM enabled ...`, `[pci] using ECAM/MMCONFIG config access`; PCI enumeration still listed 7 devices; virtio-blk read still passed (`MYOS: block ok`).
+- BIOS/SeaBIOS interactive (with virtio-blk test disk): HPET counter advanced (`delta=5331542`), `[selftest] HPET: counter read ok`; MCFG ECAM enabled at `base=0xb0000000`; PCI/virtio-blk still working (`MYOS: block ok`); `MYOS: phase4 ok`; keyboard echo worked (`heyyyyy!!!`).
+
 Pending:
-- QEMU runtime verification of HPET/MCFG/ECAM boot logs and HPET counter probe.
 - Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG, HPET timer programming).

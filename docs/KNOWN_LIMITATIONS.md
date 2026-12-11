@@ -23,7 +23,7 @@ This document records important limitations honestly. It is updated as the proje
 - No network/USB drivers.
 - Phase 4 remains incomplete: USB/network architecture and broader ACPI table use beyond MADT/HPET/MCFG are still pending (e.g. FADT/PM timer details, HPET timer programming). The device registry is minimal (static bookkeeping only, no driver bind/probe lifecycle).
 - IOAPIC+LAPIC routing is implemented (MADT parse, ISO resolution, PIT/keyboard redirection, LAPIC EOI, PIC disable/fallback) and was QEMU-verified on 2026-12-11 (IRQ0->GSI2 override, keyboard IRQ1 routed, keys echoed). Legacy PIC remains the fallback when MADT/IOAPIC is unavailable.
-- HPET/MCFG ACPI tables are parsed (host-tested). HPET main counter is probed read-only at boot when present; HPET timer programming/interrupts are not implemented. MCFG ECAM/MMCONFIG PCI config access is wired when a usable segment-0 window is present (host-tested); QEMU runtime verification pending.
+- HPET/MCFG ACPI tables are parsed and were QEMU-verified on 2026-12-11 (OVMF + BIOS/SeaBIOS). HPET main counter is probed read-only at boot when present (counter advancing observed); HPET timer programming/interrupts are not implemented. MCFG ECAM/MMCONFIG PCI config access is wired when a usable segment-0 window is present and was QEMU-verified (ECAM enabled; PCI enumeration/virtio-blk still functional).
 - APIC timer not implemented.
 - No SMP.
 - Keyboard interactive echo is a minimal proof (not a shell/editor); it was manually verified in BIOS QEMU.
