@@ -151,7 +151,7 @@ Future additions:
 | `tests/host/test_image_builder.py` | host unit | PASS |
 | Build + ELF verification | build check | PASS |
 | QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-10/2026-12-11; not reproducible in sandbox). Includes MADT/APIC routing + keyboard echo verification. |
-| QEMU virtio-blk smoke (`MYOS: block ok`) | integration | NOT RUN in sandbox (requires QEMU/OVMF; use `make qemu-smoke-blk`) |
+| QEMU virtio-blk smoke (`MYOS: block ok`) | integration | PASS (user-run QEMU BIOS/SeaBIOS with virtio-blk test disk, 2026-12-11; not reproducible in sandbox) |
 
 ## Environment limitations (Phase 0 audit)
 

@@ -14,7 +14,7 @@ verified are described as complete.
 
 ## Current status
 
-- **Phase:** Phase 1 — VERIFIED. Phase 2 — VERIFIED. Phase 3 — VERIFIED (PMM/VMM/heap + self-tests confirmed in QEMU). Phase 4 — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard interactive echo QEMU-verified; block-device interface + virtio-blk driver implemented/host-tested pending QEMU verification; USB/network/broader ACPI scope still pending).
+- **Phase:** Phase 1 — VERIFIED. Phase 2 — VERIFIED. Phase 3 — VERIFIED (PMM/VMM/heap + self-tests confirmed in QEMU). Phase 4 — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard interactive echo + virtio-blk block read QEMU-verified; USB/network/broader ACPI scope still pending).
 - **Kernel:** freestanding x86_64 kernel (builds, links, ELF-verified); boots in QEMU through Phase 4 baseline slice
 - **Boot:** Limine v8 UEFI boot path works (`make run` with OVMF). BIOS/SeaBIOS boot path also works (`make run-bios`) and is the path where the VGA text-mode console is visibly displayed; serial diagnostics print bootloader/memory map and `MYOS: boot ok` / `MYOS: phase2 ok` / `MYOS: phase3 ok` / `MYOS: phase4 ok`
 - **User space:** not started

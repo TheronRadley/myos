@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo slices QEMU-verified)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline + MADT/APIC routing/keyboard-echo + virtio-blk block slices QEMU-verified)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI path) and also boots via Limine BIOS/SeaBIOS path (`make run-bios`) when BIOS stages are installed

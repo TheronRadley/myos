@@ -420,3 +420,22 @@ Key serial evidence (user-provided):
 1. Run: `make clean && make && make blk-disk && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --blk-image build/test-blk.img --marker "MYOS: block ok"` (or `make qemu-smoke-blk`).
 2. Run graphical BIOS: `make run-bios-blk` and confirm serial shows virtio-blk probe, LBA0 read, and `MYOS: block ok`.
 3. After verification, continue Phase 4 with remaining scope (USB/network architecture, broader ACPI table use) or start Phase 6 storage/filesystem groundwork on top of the block interface.
+
+## 2026-12-11 — Phase 4 virtio-blk block-driver QEMU verification (user-provided evidence)
+
+### Evidence
+- User ran BIOS/SeaBIOS QEMU with an attached virtio-blk test disk (`make run-bios-blk`; 1MiB test disk with `MYOSBLK!` and MBR signature `55 AA`).
+
+Key serial evidence (user-provided):
+- Virtio device present: `00:03.0 vendor=1af4 device=1001 class=01/00 (storage)`.
+- Driver init: `[virtio-blk] found 00:03.0 io_base=0xc000`, `[virtio-blk] queue size=256`, `[virtio-blk] ready (capacity=2048 sectors, 1 MiB)`.
+- Block read: `[block] registered 'virtio-blk0' sector_size=512 sectors=2048`, `[block] read LBA0 ok sig=55 aa first8=4d 59 4f 53 42 4c 4b 21`.
+- Markers: `MYOS: block ok` and `MYOS: phase4 ok`.
+- Keyboard echo still worked after boot (`bobo` typed).
+
+### Bug found/fixed during verification
+- First attempt timed out (`[virtio-blk] timeout lba=0`). Root cause: driver clamped legacy virtqueue size to 128, but QEMU reported 256; queue layout/PFN mismatch caused the device to complete in a different location than polled. Fixed by using the device-reported queue size as-is.
+
+### Status
+- Block-device interface + virtio-blk legacy PCI read path is **QEMU-verified**.
+- Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT.

@@ -135,7 +135,7 @@ Verified (user-run QEMU, 2026-12-11):
 Pending:
 - Remaining Phase 4 scope (block-device interface, USB/network architecture, broader ACPI table use beyond MADT).
 
-### Phase 4 - Block-device interface + virtio-blk (2026-12-12, implemented/host-tested; QEMU pending)
+### Phase 4 - Block-device interface + virtio-blk (2026-12-12, QEMU-verified)
 
 Added:
 - Minimal block-device interface (`kernel/core/block.c`, `kernel/include/kernel/block.h`): register/get/find/read/write with bounds checks.
@@ -145,6 +145,16 @@ Added:
 - Host test: `tests/host/test_block.c`.
 - QEMU/Makefile support: `make blk-disk`, `make run-bios-blk`, `make run-bios-blk-headless`, `make qemu-smoke-blk`, and smoke script `--blk-image` option.
 
+Fixed during QEMU verification:
+- Used device-reported legacy virtqueue size (QEMU reports 256) instead of clamping to 128, which had caused queue layout/PFN mismatch and I/O timeouts.
+
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11, `make run-bios-blk` with 1MiB test disk):
+- `[virtio-blk] found 00:03.0 io_base=0xc000`
+- `[virtio-blk] queue size=256`
+- `[block] registered 'virtio-blk0' sector_size=512 sectors=2048`
+- `[block] read LBA0 ok sig=55 aa first8=4d 59 4f 53 42 4c 4b 21` (`MYOSBLK!`)
+- `MYOS: block ok`
+- Phase 4 still reached `MYOS: phase4 ok`; keyboard echo also worked.
+
 Pending:
-- QEMU runtime verification of virtio-blk read (`MYOS: block ok`).
 - Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT).
