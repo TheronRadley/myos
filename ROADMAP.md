@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 3 (Memory Management) — next to execute
+- **Active phase:** Phase 3 (Memory Management) — IMPLEMENTED baseline (host build+tests pass; QEMU runtime verification pending)
 - **Last completed phase:** Phase 2 — VERIFIED (QEMU/OVMF serial evidence: GDT/IDT/PIC/PIT/CPU init, breakpoint exception resumed, PIT IRQ ticks observed, `MYOS: phase2 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with GDT/TSS, IDT/ISR/IRQ stubs, PIC, PIT, CPU feature detection, LAPIC/IOAPIC groundwork, exception/timer self-tests, and kprintf; host-side + image-builder tests pass. Phase 1 and Phase 2 are VERIFIED from user-run QEMU/OVMF serial logs.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2 CPU/interrupt baseline plus Phase 3 PMM/VMM/heap groundwork and self-tests; host-side + image-builder tests pass. Phase 1 and Phase 2 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 3 runtime verification is pending (no QEMU in sandbox).
 
 ## Phase plan
 
@@ -115,9 +115,29 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion marker: `MYOS: phase2 ok` then clean halt.
 
 ### Phase 3 — Memory Management
-**Status:** NOT STARTED
+**Status:** IMPLEMENTED (2026-12-10, baseline; QEMU runtime verification pending)
 
-Planned scope: physical memory manager, virtual memory manager, paging, kernel heap, memory map/protection APIs, OOM handling, memory diagnostics.
+Scope:
+- [x] Physical memory manager (PMM) bitmap allocator (4KiB frames, Limine USABLE memmap regions)
+- [x] PMM reserves low memory + kernel image; bootloader-reclaimable left reserved for now
+- [x] Virtual memory manager (VMM) 4-level x86_64 paging (PML4/PDPT/PD/PT)
+- [x] Kernel page table build + CR3 switch (kernel mapped, HHDM first 4GiB mapped via 2MiB pages, framebuffer range mapped)
+- [x] Kernel heap (`kmalloc`/`kfree`/`kzalloc`, first-fit, coalescing, grows by mapping PMM frames)
+- [x] Memory diagnostics (PMM/heap totals/free/used printed)
+- [x] In-kernel self-tests: PMM alloc/free + frame R/W via HHDM; VMM map/write/read/unmap; kmalloc/kzalloc/large alloc
+- [x] Host-side PMM unit test
+- [x] Build + host tests pass in sandbox
+- [ ] QEMU runtime verification (`MYOS: phase3 ok`) — pending (no QEMU/OVMF in sandbox)
+- [ ] OOM policy hardening / broader allocation failure handling (partial; basic OOM paths return NULL/log)
+- [ ] Memory protection APIs / W^X / guard pages (deferred)
+- [ ] Full memory-map edge-case validation beyond QEMU smoke (deferred)
+
+Acceptance criteria (phase target): kernel can manage physical/virtual memory and provide a working kernel heap with diagnostics. **NOT YET VERIFIED** in this sandbox (code/build/host tests ready; QEMU runtime evidence required).
+
+Evidence (sandbox, 2026-12-10):
+- `make clean && make && make test` EXIT 0 (includes new `test_pmm`: 5 cases, 118 assertions).
+- `build/kernel.elf` links Phase 3 symbols (`pmm_init/pmm_alloc_frame/vmm_init/vmm_map_page/kmalloc/kfree/heap_init`).
+- QEMU runtime not executed in sandbox (no qemu/OVMF). Run: `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase3 ok"`.
 
 ### Phase 4 — Hardware Abstraction and Drivers
 **Status:** NOT STARTED

@@ -199,3 +199,44 @@ Key serial evidence (user-provided):
 ### Next steps
 1. Start Phase 3 (Memory Management): physical memory manager from Limine memory map, paging/virtual memory manager, kernel heap, memory diagnostics.
 2. Keep MMIO mapping policy explicit before enabling LAPIC/IOAPIC MMIO register access.
+
+## 2026-12-10 — Phase 3 (Memory Management baseline) — implemented, QEMU runtime pending
+
+### Session context
+- Branch: `arena/025e17e7-myos` (from `e25dfd1` / main, which contains verified Phase 1/2)
+- Starting point: Phase 2 VERIFIED.
+
+### What was done
+- Added PMM bitmap allocator (`kernel/mm/pmm.c`, `kernel/include/kernel/pmm.h`):
+  - 4KiB frame bitmap (static BSS, capped at 4GiB managed range).
+  - Initializes from Limine memory map: frees only USABLE regions, reserves <1MiB and kernel image.
+  - Bootloader-reclaimable intentionally left reserved for now.
+  - APIs: `pmm_init/alloc_frame/free_frame/alloc_frames/free_frames`, counters.
+- Added VMM 4-level paging (`kernel/arch/x86_64/vmm.c`, `kernel/include/kernel/vmm.h`):
+  - Builds a new PML4 using PMM-allocated page tables.
+  - Maps kernel image (4KiB pages), HHDM first 4GiB (2MiB pages), framebuffer memmap range defensively.
+  - Switches CR3 to kernel PML4.
+  - APIs: `vmm_init/map_page/map_2mb/unmap_page/virt_to_phys`.
+- Added kernel heap (`kernel/mm/heap.c`, `kernel/include/kernel/heap.h`):
+  - `kmalloc/kfree/kzalloc` first-fit allocator with coalescing.
+  - Grows by allocating/mapping PMM frames into a dedicated higher-half range (`0xFFFF900000000000`, initial 2MiB, max 16MiB).
+- Wired Phase 3 into `kmain()` after Phase 2: PMM -> VMM -> heap -> self-tests -> `MYOS: phase3 ok`.
+- In-kernel self-tests: PMM alloc/free + HHDM frame R/W + free-count restoration; VMM map/write/read/unmap; kmalloc/kzalloc/large alloc.
+- Added host PMM unit test (`tests/host/test_pmm.c`) and wired into `make test`.
+
+### Build/test results (sandbox)
+- `make clean && make` — PASS.
+- `make test` — PASS (existing harness/string/console/printf tests pass; new `test_pmm`: 5 cases, 118 assertions; image builder test PASS).
+- QEMU runtime verification — **NOT RUN** in sandbox (no `qemu-system-x86_64`, no OVMF; B-001/B-002).
+
+### Not verified (honest)
+- No QEMU runtime evidence for Phase 3 in this sandbox. CR3 switch / VMM mappings / heap runtime behavior must be confirmed in QEMU.
+- No W^X/guard pages/user address spaces yet.
+- No OOM recovery policy beyond NULL/log.
+
+### Next steps
+1. Run on a QEMU+OVMF host:
+   `make clean && make && make image && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase3 ok"`.
+2. Confirm serial log shows PMM init counts, VMM CR3 switch, heap init, PMM/VMM/heap self-tests, and `MYOS: phase3 ok`.
+3. If it triple-faults/resets before `phase3 ok`, debug VMM mappings (kernel/HHDM/framebuffer/stack) first.
+4. After QEMU evidence, mark Phase 3 VERIFIED and proceed to Phase 4 (Hardware Abstraction and Drivers) planning/implementation.

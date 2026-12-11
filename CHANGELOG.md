@@ -68,3 +68,18 @@ Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
 - Breakpoint exception (`int3`) dispatched and returned to execution.
 - PIT IRQ0 ticks observed under STI (`10` ticks).
 - Kernel printed `MYOS: phase2 ok` and halted cleanly.
+
+### Phase 3 - Memory Management (2026-12-10, baseline implemented; QEMU runtime pending)
+
+Added:
+- PMM bitmap allocator (`kernel/mm/pmm.c`) for 4KiB frames using Limine USABLE memory map entries; reserves low memory and kernel image.
+- VMM 4-level paging (`kernel/arch/x86_64/vmm.c`) with kernel page-table construction and CR3 switch; maps kernel image, HHDM first 4GiB (2MiB pages), and framebuffer range.
+- Kernel heap (`kernel/mm/heap.c`) with `kmalloc`/`kfree`/`kzalloc` (first-fit, coalescing, VMM/PMM-backed growth).
+- In-kernel Phase 3 self-tests (PMM alloc/free + HHDM R/W, VMM map/write/read/unmap, kmalloc/kzalloc/large alloc) and `MYOS: phase3 ok` marker.
+- Host-side PMM unit test (`tests/host/test_pmm.c`).
+
+Changed:
+- `kmain()` now runs Phase 3 init/self-tests after Phase 2.
+
+Pending:
+- QEMU runtime verification in a QEMU+OVMF environment (not available in sandbox).

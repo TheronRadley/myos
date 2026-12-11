@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 2 baseline implemented; Phase 1 boot path VERIFIED in QEMU)
+**Status:** IN DEVELOPMENT (Phase 3 baseline implemented; Phase 1/2 QEMU-verified; Phase 3 QEMU verification pending)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI)
@@ -21,9 +21,12 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - provides a minimal `context_switch` stack-swap primitive (groundwork for scheduler)
 - provides `kprintf`/`ksnprintf`
 - runs in-kernel self-tests: breakpoint exception (`int3`) resumes; PIT IRQ ticks observed under `sti`
-- prints `MYOS: phase2 ok` when the Phase 2 self-tests pass, then halts
+- prints `MYOS: phase2 ok` when the Phase 2 self-tests pass
+- initializes PMM (bitmap, Limine usable memory map), VMM (own PML4, kernel+HHDM 4GiB mapping, CR3 switch), and kernel heap (`kmalloc`/`kfree`/`kzalloc`)
+- runs Phase 3 self-tests (PMM alloc/free + R/W, VMM map/write/read/unmap, heap alloc/free)
+- prints `MYOS: phase3 ok` when Phase 3 self-tests pass, then halts
 
-It does **not** yet implement: paging/memory manager, scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, or SMP.
+It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, SMP, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks).
 
 ## Entry path
 
