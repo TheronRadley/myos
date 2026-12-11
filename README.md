@@ -14,9 +14,9 @@ verified are described as complete.
 
 ## Current status
 
-- **Phase:** Phase 1 — VERIFIED (UEFI boot + kernel diagnostics confirmed in QEMU). Phase 2 — IMPLEMENTED baseline (GDT/IDT/ISR/PIC/PIT/CPU/APIC groundwork, exception+timer self-tests wired), host build+tests pass; QEMU runtime verification BLOCKED in this sandbox (no qemu/OVMF).
-- **Kernel:** freestanding x86_64 kernel (builds, links, ELF-verified); boots in QEMU (Phase 1 evidence); Phase 2 interrupt/exception/timer path is code-complete for single-core baseline but not yet QEMU-verified in this sandbox
-- **Boot:** Limine v8 UEFI boot path works; serial diagnostics print bootloader/memory map and `MYOS: boot ok`
+- **Phase:** Phase 1 — VERIFIED (UEFI boot + kernel diagnostics confirmed in QEMU). Phase 2 — VERIFIED (GDT/IDT/ISR/PIC/PIT/CPU groundwork + breakpoint/timer IRQ handling confirmed in QEMU). Phase 3 next.
+- **Kernel:** freestanding x86_64 kernel (builds, links, ELF-verified); boots in QEMU; Phase 2 CPU/interrupt baseline verified (exception return + PIT IRQ ticks)
+- **Boot:** Limine v8 UEFI boot path works; serial diagnostics print bootloader/memory map and `MYOS: boot ok` / `MYOS: phase2 ok`
 - **User space:** not started
 - **Persistent storage:** not started
 - **Networking:** not started

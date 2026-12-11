@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 2 (CPU Architecture and Interrupts) — baseline implemented and host-tested; QEMU runtime verification blocked in sandbox
-- **Last completed phase:** Phase 1 — VERIFIED (QEMU/OVMF UEFI boot + serial diagnostics confirmed; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with GDT/TSS, IDT/ISR/IRQ stubs, PIC, PIT, CPU feature detection, LAPIC/IOAPIC groundwork, exception/timer self-tests, and kprintf; host-side + image-builder tests pass. QEMU runtime verification of Phase 2 is BLOCKED in this sandbox (no qemu/OVMF); Phase 1 remains VERIFIED from prior user-run QEMU evidence.
+- **Active phase:** Phase 3 (Memory Management) — next to execute
+- **Last completed phase:** Phase 2 — VERIFIED (QEMU/OVMF serial evidence: GDT/IDT/PIC/PIT/CPU init, breakpoint exception resumed, PIT IRQ ticks observed, `MYOS: phase2 ok`; see dev log)
+- **Repository state:** builds a freestanding x86_64 kernel ELF with GDT/TSS, IDT/ISR/IRQ stubs, PIC, PIT, CPU feature detection, LAPIC/IOAPIC groundwork, exception/timer self-tests, and kprintf; host-side + image-builder tests pass. Phase 1 and Phase 2 are VERIFIED from user-run QEMU/OVMF serial logs.
 
 ## Phase plan
 
@@ -77,7 +77,7 @@ Scope:
 Acceptance criteria (phase): OS boots in QEMU through UEFI, enters the actual kernel, reads boot information, and prints verifiable diagnostic output. **MET** (user-provided QEMU serial log).
 
 ### Phase 2 — CPU Architecture and Interrupts
-**Status:** IMPLEMENTED (2026-12-10, single-core baseline; QEMU runtime verification BLOCKED in sandbox)
+**Status:** VERIFIED (2026-12-10, user-provided QEMU/OVMF serial log on WSL2/Windows 11)
 
 Scope:
 - [x] GDT with kernel/user segments + TSS (IST1 for double fault)
@@ -95,16 +95,24 @@ Scope:
 - [x] In-kernel self-tests: breakpoint exception (`int3`) resumes; PIT IRQ ticks observed under `sti`
 - [x] Host-side ksnprintf unit test
 - [x] Build + host tests pass in sandbox
-- [ ] QEMU runtime verification of exception + timer IRQ behavior — **BLOCKED** (B-001 no qemu, B-002 no OVMF in sandbox)
+- [x] QEMU runtime verification of exception + timer IRQ behavior — VERIFIED (user-provided QEMU/OVMF serial log)
 - [ ] APIC timer / HPET / IOAPIC IRQ routing (deferred; requires MMIO mapping + ACPI/MADT)
 - [ ] SMP (deferred until single-core path is reliable)
 
-Acceptance criteria (phase target): CPU exception and timer interrupt handling work in QEMU. **NOT YET VERIFIED** in this sandbox (code/build/host tests ready; runtime evidence required from a QEMU+OVMF environment).
+Acceptance criteria (phase target): CPU exception and timer interrupt handling work in QEMU. **MET** (user-provided QEMU/OVMF serial log).
 
 Evidence (sandbox, 2026-12-10):
 - `make clean && make && make test` EXIT 0 (host tests pass: harness/string/console/printf cases + image builder test).
 - `build/kernel.elf` links with Phase 2 symbols (`gdt_init/idt_init/isr_dispatch/pit_init/cpu_init/lapic_init/ioapic_init/context_switch/isr_stub_table`).
-- QEMU smoke not run here: `qemu-system-x86_64` missing (B-001), OVMF missing (B-002). Use `make qemu-smoke` on a provisioned host; prefer `--marker "MYOS: phase2 ok"` for Phase 2 runtime evidence.
+
+Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
+- Boot: Limine 8.7.0 loaded `kernel.elf` (phys `0xfe01000`, virt `0xffffffff80000000`, entry `0xffffffff80001000`), `MYOS: boot ok`.
+- CPU: `AuthenticAMD family=15 model=107 stepping=1`, `QEMU Virtual CPU version 2.5+`, features `apic=yes x2apic=no msr=yes tsc=yes sse2=yes`.
+- GDT/IDT/PIC/PIT init logged: `GDT loaded`, `IDT loaded (256 gates)`, `PIC remapped to vectors 32-47 and masked`, `PIT initialized at 100 Hz`.
+- APIC/IOAPIC groundwork logged: LAPIC detected `phys=0xfee00000 msr_enabled=yes (MMIO deferred)`; IOAPIC fallback `0xfec00000` recorded (not probed).
+- Exception handling verified: `[EXCEPTION] Breakpoint (#BP) at rip=0xffffffff800024bb` followed by `[selftest] breakpoint handled; resumed execution`.
+- Timer IRQ handling verified: `[selftest] PIT ticks observed: 10 (ok)`.
+- Completion marker: `MYOS: phase2 ok` then clean halt.
 
 ### Phase 3 — Memory Management
 **Status:** NOT STARTED
