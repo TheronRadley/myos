@@ -2,11 +2,13 @@
 
 ## Current status
 
-**Status:** IMPLEMENTED (code), NOT VERIFIED (no QEMU/OVMF runtime test in current environment)
+**Status:** VERIFIED (Phase 1–3 on QEMU/OVMF; Phase 4 baseline slice on QEMU BIOS/SeaBIOS, user-provided serial logs)
 
-## Boot chain (intended)
+## Boot chain
 
-1. UEFI firmware loads `EFI/BOOT/BOOTX64.EFI` (Limine v8.x UEFI loader) from the ESP.
+1. Firmware loads Limine:
+   - **UEFI path:** `EFI/BOOT/BOOTX64.EFI` from the ESP (used by `make run` with OVMF).
+   - **BIOS path:** Limine BIOS stages installed in the image (`limine bios-install`) + `limine-bios.sys` (used by `make run-bios` / SeaBIOS; this is the path where VGA text mode is visibly displayed).
 2. Limine reads `limine.conf` (from `boot/limine/`, `EFI/BOOT/`, or root).
 3. Limine loads `boot/limine/kernel.elf` (ELF64, higher-half).
 4. Limine sets up 64-bit long mode, paging, higher-half mapping, and a stack.
@@ -15,11 +17,15 @@
 7. `kmain()` (`kernel/arch/x86_64/boot.c`):
    - initializes COM1 serial
    - validates Limine base revision
-   - initializes framebuffer console (if available)
-   - captures boot info (bootloader name/version, HHDM offset, kernel phys/virt base, memory map)
-   - prints diagnostics to serial and framebuffer console
+   - captures boot info (bootloader name/version, HHDM offset, kernel phys/virt base, memory map, RSDP)
+   - initializes framebuffer console (if Limine provides an RGB framebuffer)
+   - initializes VGA text-mode console (0xB8000 via HHDM; mirrored console output)
+   - prints diagnostics to serial and consoles
    - prints `MYOS: boot ok`
-   - halts
+   - runs Phase 2 CPU/interrupt init + self-tests, prints `MYOS: phase2 ok`
+   - runs Phase 3 PMM/VMM/heap init + self-tests, prints `MYOS: phase3 ok`
+   - runs Phase 4 ACPI/PCI/RTC/keyboard init + checks, prints `MYOS: phase4 ok`
+   - halts (scheduler not implemented yet)
 
 ## Limine protocol requests (current)
 
@@ -29,6 +35,7 @@
 - HHDM request
 - Kernel address request
 - Bootloader info request
+- RSDP request
 
 ## Boot artifacts
 
@@ -42,6 +49,8 @@ EFI/BOOT/BOOTX64.EFI      Limine UEFI loader
 EFI/BOOT/limine.conf       Limine config copy
 limine.conf                Limine config copy
 boot/limine/limine.conf    Limine config (canonical)
+boot/limine/limine-bios.sys Limine BIOS stage (when available)
+limine-bios.sys            Limine BIOS stage copy (when available)
 boot/limine/kernel.elf    MyOS kernel
 ```
 
@@ -49,12 +58,13 @@ boot/limine/kernel.elf    MyOS kernel
 
 - Build/ELF verification: `make verify` (PASS)
 - Host unit tests: `make test` (PASS)
-- QEMU UEFI boot: **BLOCKED** in current environment (no `qemu-system-x86_64`, no OVMF)
+- QEMU UEFI boot (Phases 1–3): VERIFIED (user-provided OVMF serial logs)
+- QEMU BIOS boot (Phase 4 baseline slice): VERIFIED (user-provided BIOS/SeaBIOS serial log; `MYOS: phase4 ok`; VGA text output visually confirmed)
 
 ## Known limitations
 
-- No runtime boot confirmation yet.
 - No SMP trampoline.
 - No initramfs/modules loading.
 - No panic backtrace/symbolization.
 - Framebuffer console is basic (8x8 font, ASCII, no scrolling history).
+- VGA text console is visible in BIOS/VGA text boots; under UEFI/GOP the framebuffer console is the displayed output.

@@ -6,11 +6,12 @@ This document records important limitations honestly. It is updated as the proje
 
 - **No QEMU/OVMF in this sandbox.** `qemu-system-x86_64` and OVMF are not installed and cannot be installed via apt (Debian mirrors not in allowed hosts). Runtime QEMU tests cannot be executed inside this sandbox.
 - **No GDB.** Interactive debugging is not available in this sandbox.
-- **Phase 1/2 boot verification evidence is external:** Phase 1 and Phase 2 were verified from user-run QEMU/OVMF serial logs on WSL2/Windows 11 (recorded in `docs/DEVELOPMENT_LOG.md`). That evidence is not reproducible inside this sandbox.
+- **Phase 1/2/3/4-slice boot verification evidence is external:** Phase 1/2/3 were verified from user-run QEMU/OVMF serial logs on WSL2/Windows 11. The Phase 4 baseline slice (`MYOS: phase4 ok`) was verified from a user-run QEMU BIOS/SeaBIOS serial log on WSL2/Windows 11 (`make run-bios`); the user also confirmed VGA text output was visible in the QEMU window on that BIOS path. Evidence is recorded in `docs/DEVELOPMENT_LOG.md` but is not reproducible inside this sandbox.
 
 ## Kernel limitations (current)
 
-- Kernel reaches Phase 3 baseline (Phase 2 CPU/interrupts + PMM/VMM/heap/self-tests). Phase 1/2/3 are QEMU-verified (user-provided serial logs); this sandbox still cannot run QEMU itself.
+- Kernel reaches Phase 4 baseline slice (Phase 2 CPU/interrupts + Phase 3 PMM/VMM/heap/self-tests + Phase 4 ACPI/PCI/RTC/keyboard/VGA-text diagnostics). Phase 1/2/3 and the Phase 4 baseline slice are QEMU-verified (user-provided serial logs); this sandbox still cannot run QEMU itself.
+- VGA text mode console writes to `0xB8000` (80x25) and is mirrored from kernel console output. It is visibly displayed in BIOS/VGA text boot (`make run-bios` / SeaBIOS). Under UEFI/GOP boot the framebuffer console is the displayed output; the VGA text buffer may not be visible there (serial remains authoritative).
 - PMM is a bitmap allocator capped at 4 GiB managed physical range; it uses only Limine USABLE entries and leaves bootloader-reclaimable memory reserved.
 - VMM builds its own PML4 and maps the kernel image + HHDM for the first 4 GiB (2 MiB pages). It is a minimal baseline (no W^X enforcement, no guard pages, no user address-space management, no demand paging).
 - Heap is a simple first-fit/coalescing kmalloc/kfree backed by PMM+VMM; no per-CPU allocator, no slab allocator, no OOM recovery policy beyond NULL/log.
@@ -19,6 +20,7 @@ This document records important limitations honestly. It is updated as the proje
 - No user mode.
 - No filesystem.
 - No block/network/USB drivers.
+- Phase 4 is a baseline slice only: no formal device/driver registry, no block-device interface, no USB/network stack, no full ACPI table parsing/use (MADT/HPET/IOAPIC routing not wired), and keyboard is driver-initialized but not runtime-interactively verified in the smoke path.
 - LAPIC MMIO register programming and IOAPIC MMIO routing are deferred (MSR detection/address recording only). PIT+PIC is the active timer/IRQ path.
 - APIC timer/HPET not implemented.
 - No SMP.

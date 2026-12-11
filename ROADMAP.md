@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline slice implemented/host-tested; QEMU runtime verification pending)
+- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline slice implemented + QEMU-verified on BIOS/SeaBIOS; broader Phase 4 scope still pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation slice (ACPI RSDP/RSDT/XSDT discovery, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs.
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus a Phase 4 driver-foundation slice (ACPI RSDP/RSDT/XSDT discovery, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED from a user-run QEMU BIOS/SeaBIOS serial log (`MYOS: phase4 ok`); VGA text output was visually confirmed in the QEMU window on that BIOS path.
 
 ## Phase plan
 
@@ -148,7 +148,7 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** IN DEVELOPMENT (2026-12-10, baseline slice implemented/host-tested; QEMU runtime verification pending)
+**Status:** IN DEVELOPMENT (2026-12-10, baseline slice QEMU-verified on BIOS/SeaBIOS; broader phase scope still pending)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
 
@@ -157,16 +157,17 @@ Slice completed in code (this session):
 - [x] PCI enumeration (mechanism #1 config-space reads), device listing
 - [x] CMOS RTC read/print
 - [x] PS/2 keyboard driver (IRQ1, scancode set 1, ring buffer/key events)
+- [x] VGA text-mode console (0xB8000, 80x25, mirrored from kernel console output; visible in BIOS/VGA-text boot)
 - [x] Port I/O helpers extended (`inw/outw/inl/outl`)
 - [x] Boot-path wiring + diagnostics (`MYOS: phase4 ok` marker)
 - [x] Host build/tests pass in sandbox
-- [ ] QEMU runtime verification (`MYOS: phase4 ok`) — pending
+- [x] QEMU runtime verification (`MYOS: phase4 ok`) — VERIFIED (user-run QEMU BIOS/SeaBIOS serial log, 2026-12-10; VGA text output visually confirmed in QEMU window)
 - [ ] Formal device/driver registry/model
 - [ ] Block-device interface
 - [ ] USB/network architecture
 - [ ] Broader ACPI table parsing/use (MADT etc.)
 
-Acceptance criteria (phase target): not yet fully met (phase scope remains in progress).
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice acceptance (ACPI/PCI/RTC/keyboard/VGA-text diagnostics boot in QEMU) is met on BIOS/SeaBIOS.
 
 ### Phase 5 — Process and Thread Management
 **Status:** NOT STARTED

@@ -298,3 +298,27 @@ Key serial evidence (user-provided):
 2. Confirm serial log shows ACPI RSDP/tables, PCI device list, RTC time, keyboard init, and `MYOS: phase4 ok`.
 3. Manually test keyboard input in graphical QEMU (`make run ...`) and observe key IRQ/characters (follow-up instrumentation may be needed).
 4. Continue Phase 4 with a real device/driver registry and selected next driver (block/ACPI MADT/input refinement) before claiming phase complete.
+
+## 2026-12-10 — Phase 4 baseline slice QEMU runtime verification (user-provided evidence)
+
+### Evidence
+- User ran MyOS in QEMU (BIOS/SeaBIOS, graphical window + serial stdio) on Windows 11 + WSL2 Ubuntu.
+- Command used (from user report): `make clean && make && make image && make run-bios` (Limine BIOS stages installed by image build).
+- User confirmed the QEMU window showed the same boot text as the terminal (VGA text mode visible).
+
+Key serial evidence (user-provided):
+- Boot/Phase 1/2/3: Limine 8.7.0 BIOS boot, kernel loaded (phys `0xfee5000`, virt `0xffffffff80000000`), memory map printed, `MYOS: boot ok`, `MYOS: phase2 ok` (breakpoint handled + PIT ticks observed), `MYOS: phase3 ok` (PMM/VMM/heap self-tests).
+- VGA text: `[vga] VGA text mode initialized (80x25 @ 0xB8000 via HHDM)`.
+- ACPI: `[acpi] RSDP found rev=0 oem='BOCHS '`, `[acpi] RSDT has 5 table(s): FACP APIC HPET MCFG WAET`.
+- PCI: `[pci] enumerated 6 device(s)` (8086:29c0 host bridge, 1234:1111 display, 8086:10d3 e1000, 8086:2918 ISA bridge, 8086:2922 AHCI, 8086:2930 SMBus).
+- RTC: `[rtc] CMOS RTC initialized (2026-12-11 09:16:53)`.
+- Keyboard: `[kbd] PS/2 keyboard initialized (IRQ1)`, self-test `status=0x1c irq_count=0` (driver initialized; no keypress during smoke).
+- Completion: `MYOS: phase4 ok` then `Halting (scheduler not implemented yet).`
+
+### Bug found/fixed during verification
+- First BIOS smoke page-faulted in Phase 4 PCI listing (`vector=14 Page Fault`, `CR2=0x1`). Root cause: `kprintf` did not parse width/zero-padding (`%02x`/`%04x`), causing varargs desync. Fixed by adding minimal width/zero-pad support in `kernel/lib/printf.c` + regression test (`tests/host/test_printf.c`).
+
+### Status
+- Phase 4 baseline slice is **QEMU-verified** on BIOS/SeaBIOS (serial marker + user-confirmed VGA text display).
+- UEFI/OVMF was not re-smoked on this exact commit (no known regression; framebuffer console path unchanged).
+- Remaining Phase 4 scope still pending: formal device/driver registry/model, block-device interface, USB/network architecture, fuller ACPI/MADT/HPET use, interactive keyboard runtime evidence.

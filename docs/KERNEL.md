@@ -2,13 +2,14 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified; Phase 4 baseline slice QEMU-verified on BIOS/SeaBIOS)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
-- boots via Limine v8 (UEFI)
+- boots via Limine v8 (UEFI path) and also boots via Limine BIOS/SeaBIOS path (`make run-bios`) when BIOS stages are installed
 - initializes COM1 serial output
 - initializes a basic framebuffer console (RGB framebuffer)
-- reads Limine boot information (memory map, HHDM, kernel address, bootloader info)
+- initializes a VGA text-mode console (80x25 at physical `0xB8000`, mapped via HHDM) and mirrors kernel console output to it (visibly useful in BIOS/VGA text boot)
+- reads Limine boot information (memory map, HHDM, kernel address, bootloader info, RSDP)
 - prints boot diagnostics
 - detects CPU features via CPUID/MSR
 - installs its own GDT (kernel/user segments) and TSS (IST1 for double fault)
@@ -19,19 +20,24 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - records IOAPIC address groundwork (MMIO probe/routing deferred; ACPI MADT needed)
 - initializes BSP per-CPU groundwork (GS base MSR)
 - provides a minimal `context_switch` stack-swap primitive (groundwork for scheduler)
-- provides `kprintf`/`ksnprintf`
+- provides `kprintf`/`ksnprintf` (including width/zero-padding for basic integer formatting)
 - runs in-kernel self-tests: breakpoint exception (`int3`) resumes; PIT IRQ ticks observed under `sti`
 - prints `MYOS: phase2 ok` when the Phase 2 self-tests pass
 - initializes PMM (bitmap, Limine usable memory map), VMM (own PML4, kernel+HHDM 4GiB mapping, CR3 switch), and kernel heap (`kmalloc`/`kfree`/`kzalloc`)
 - runs Phase 3 self-tests (PMM alloc/free + R/W, VMM map/write/read/unmap, heap alloc/free)
-- prints `MYOS: phase3 ok` when Phase 3 self-tests pass, then halts
+- prints `MYOS: phase3 ok` when Phase 3 self-tests pass
+- discovers ACPI tables (RSDP/RSDT/XSDT signature+checksum validation, table listing)
+- enumerates PCI devices (mechanism #1 config space)
+- initializes CMOS RTC and reads current time
+- initializes PS/2 keyboard driver (IRQ1, scancode set 1 ring buffer/key events)
+- prints `MYOS: phase4 ok` when the Phase 4 baseline slice checks pass, then halts
 
-It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, SMP, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks).
+It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, SMP, a formal device/driver registry, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks).
 
 ## Entry path
 
 - `kernel/arch/x86_64/entry.S` — `_start`, stack setup, calls `kmain()`
-- `kernel/arch/x86_64/boot.c` — Limine requests, boot info capture, diagnostics, Phase 2 init, halt
+- `kernel/arch/x86_64/boot.c` — Limine requests, boot info capture, console/VGA init, diagnostics, Phase 2/3/4 init + self-tests, halt
 - `kernel/arch/x86_64/gdt.c` / `gdt_load.S` — GDT/TSS install
 - `kernel/arch/x86_64/idt.c` / `isr_stubs.S` / `isr.c` — IDT, exception/IRQ dispatch
 - `kernel/arch/x86_64/pic.c` — 8259 PIC remap/mask/EOI
@@ -41,6 +47,14 @@ It does **not** yet implement: scheduler/processes, syscalls, user mode, filesys
 - `kernel/arch/x86_64/ioapic.c` — IOAPIC address recording groundwork (MMIO/routing deferred)
 - `kernel/arch/x86_64/percpu.c` — BSP per-CPU state + GS base
 - `kernel/arch/x86_64/context_switch.S` — callee-saved stack switch primitive
+- `kernel/arch/x86_64/vmm.c` — 4-level paging / kernel address space
+- `kernel/mm/pmm.c` — physical frame bitmap allocator
+- `kernel/mm/heap.c` — kernel heap (`kmalloc`/`kfree`/`kzalloc`)
+- `kernel/arch/x86_64/acpi.c` — ACPI RSDP/RSDT/XSDT discovery/validation
+- `kernel/arch/x86_64/pci.c` — PCI mechanism #1 enumeration
+- `kernel/arch/x86_64/rtc.c` — CMOS RTC
+- `kernel/arch/x86_64/keyboard.c` — PS/2 keyboard IRQ1 driver
+- `kernel/arch/x86_64/vga_text.c` — VGA text mode console (0xB8000)
 
 ## Source layout (current)
 
@@ -48,9 +62,10 @@ It does **not** yet implement: scheduler/processes, syscalls, user mode, filesys
 kernel/
   arch/x86_64/
     entry.S          Entry point
-    boot.c           Early C boot code / diagnostics / Phase 2 init
+    boot.c           Early C boot / diagnostics / phase init
     serial.c         COM1 serial driver
-    console.c        Framebuffer text console
+    console.c        Framebuffer text console (mirrors to VGA text)
+    vga_text.c       VGA text mode console (0xB8000)
     gdt.c            GDT/TSS setup
     gdt_load.S       lgdt/ltr/segment reload
     idt.c            IDT setup
@@ -63,11 +78,20 @@ kernel/
     ioapic.c         IOAPIC groundwork
     percpu.c         BSP per-CPU state
     context_switch.S Minimal context switch
+    vmm.c            Virtual memory manager (paging)
+    acpi.c           ACPI table discovery
+    pci.c            PCI enumeration
+    rtc.c            CMOS RTC driver
+    keyboard.c       PS/2 keyboard driver
+  mm/
+    pmm.c            Physical memory manager
+    heap.c           Kernel heap
   include/
     limine.h         Vendored Limine v8 protocol header
     kernel/
-      apic.h boot.h console.h context.h cpu.h gdt.h idt.h io.h ioapic.h
-      isr.h percpu.h pic.h pit.h printf.h serial.h string.h types.h
+      acpi.h apic.h boot.h console.h context.h cpu.h font8x8_basic.h gdt.h
+      heap.h idt.h io.h ioapic.h isr.h keyboard.h pci.h percpu.h pic.h pit.h
+      pmm.h printf.h rtc.h serial.h string.h types.h vga_text.h vmm.h
   lib/
     printf.c         Minimal kprintf/ksnprintf
     string.c         Freestanding string/memory helpers
@@ -85,13 +109,17 @@ make verify
 
 - Serial: COM1 (0x3F8), 115200 8N1
 - Framebuffer: 8x8 ASCII console (if Limine provides an RGB framebuffer)
+- VGA text mode: 80x25 text buffer at physical `0xB8000` (HHDM-mapped), mirrored from console output; visible when booted in real VGA text mode (e.g. `make run-bios` / SeaBIOS)
 
 Boot markers:
 - `MYOS: boot ok` — early boot/diagnostics completed (Phase 1 marker)
 - `MYOS: phase2 ok` — Phase 2 self-tests passed (breakpoint exception resumed + PIT IRQ ticks observed)
+- `MYOS: phase3 ok` — Phase 3 self-tests passed (PMM/VMM/heap)
+- `MYOS: phase4 ok` — Phase 4 baseline slice checks passed (ACPI/PCI/RTC/keyboard initialized)
 
 ## Notes / limitations
 
-- APIC/IOAPIC MMIO access is intentionally deferred: Limine HHDM guarantees coverage for memory-map regions, not arbitrary MMIO. MMIO mapping policy will be made explicit in Phase 3.
+- APIC/IOAPIC MMIO access is intentionally deferred: Limine HHDM guarantees coverage for memory-map regions, not arbitrary MMIO. MMIO mapping policy will be made explicit before MMIO register programming.
 - PIT is the active timer source; PIC remains the active IRQ controller. APIC timer/IOAPIC routing are deferred.
 - The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.
+- VGA text mode is visible in BIOS/SeaBIOS boots; under UEFI/GOP the framebuffer console is the visible display.

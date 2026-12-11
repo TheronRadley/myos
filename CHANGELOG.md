@@ -98,6 +98,16 @@ Added:
 - Phase 4 boot-path diagnostics and `MYOS: phase4 ok` marker.
 - VGA text mode console driver (`0xB8000`, 80x25) mirrored from console output; BIOS-boot QEMU targets (`run-bios`/`run-bios-headless`) and Limine BIOS stage install in image build (visible in BIOS/VGA text boot; under UEFI GOP the framebuffer console remains the displayed output).
 
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-10, `make run-bios`):
+- Serial log reached `MYOS: phase4 ok` after Phase 1/2/3 markers.
+- ACPI RSDP found (`BOCHS`, rev 0), RSDT tables `FACP APIC HPET MCFG WAET`.
+- PCI enumerated 6 devices (host bridge, VGA display 1234:1111, e1000, ISA bridge, AHCI, SMBus).
+- RTC read succeeded; PS/2 keyboard driver initialized (IRQ1).
+- User confirmed the QEMU window showed the same boot text as the terminal (VGA text mode visible on BIOS/SeaBIOS path).
+
+Fixed after first BIOS smoke:
+- `kprintf` width/zero-padding support (`%02x`/`%04x`) to prevent varargs desync during PCI logging.
+
 Pending:
-- QEMU runtime verification for this slice.
 - Remaining Phase 4 scope (device model, block-device interface, USB/network architecture, fuller ACPI/MADT use).
+- UEFI/OVMF re-smoke on this exact commit not re-run (no known regression; framebuffer console path unchanged).
