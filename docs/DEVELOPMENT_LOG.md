@@ -240,3 +240,26 @@ Key serial evidence (user-provided):
 2. Confirm serial log shows PMM init counts, VMM CR3 switch, heap init, PMM/VMM/heap self-tests, and `MYOS: phase3 ok`.
 3. If it triple-faults/resets before `phase3 ok`, debug VMM mappings (kernel/HHDM/framebuffer/stack) first.
 4. After QEMU evidence, mark Phase 3 VERIFIED and proceed to Phase 4 (Hardware Abstraction and Drivers) planning/implementation.
+
+## 2026-12-10 — Phase 3 QEMU runtime verification (user-provided evidence)
+
+### Evidence
+- User ran Phase 3 QEMU smoke on Windows 11 + WSL2 Ubuntu.
+- Command used (from user report): `python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --marker "MYOS: phase3 ok"` after `make clean && make && make image`.
+
+Key serial evidence (user-provided):
+- Smoke result: `SMOKE TEST PASS: marker found: MYOS: phase3 ok` (Phase 2 marker also found).
+- PMM: `[pmm] managed=1048576 frames (4096 MiB), free=63509 frames (248 MiB), used=985067 frames`
+- VMM: `[vmm] switched to kernel PML4 at phys=0x100000 (HHDM 4GiB mapped, kernel mapped)`
+- Heap: `[heap] initialized base=0xffff900000000000 mapped=2048 KiB max=16384 KiB`
+- Self-tests: `[selftest] PMM alloc/free ok (3 frames)`, `[selftest] VMM map/write/read ok (va=0xffffa00000001000 -> pa=0x30c000)`, `[selftest] kmalloc/kzalloc ok`, `[selftest] large kmalloc ok`
+- Diagnostics: `[pmm] total=4096 MiB free=246 MiB used=3849 MiB`, `[heap] total=2097120 bytes free=2097120 bytes used=0 bytes`
+- Completion: `MYOS: phase3 ok` then `Halting (scheduler not implemented yet).`
+
+### Status
+- Phase 3 acceptance target met: kernel manages physical/virtual memory and provides a working kernel heap with diagnostics (verified in QEMU).
+- Phase 3 marked **VERIFIED** (user-provided QEMU/OVMF serial log).
+
+### Next steps
+1. Start Phase 4 (Hardware Abstraction and Drivers): device model, PCI enumeration, keyboard input, RTC, improved console, ACPI foundations.
+2. Keep MMIO mapping policy explicit before using LAPIC/IOAPIC MMIO beyond current groundwork.

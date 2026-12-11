@@ -69,7 +69,7 @@ Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
 - PIT IRQ0 ticks observed under STI (`10` ticks).
 - Kernel printed `MYOS: phase2 ok` and halted cleanly.
 
-### Phase 3 - Memory Management (2026-12-10, baseline implemented; QEMU runtime pending)
+### Phase 3 - Memory Management (2026-12-10, VERIFIED by user QEMU/OVMF evidence)
 
 Added:
 - PMM bitmap allocator (`kernel/mm/pmm.c`) for 4KiB frames using Limine USABLE memory map entries; reserves low memory and kernel image.
@@ -81,5 +81,8 @@ Added:
 Changed:
 - `kmain()` now runs Phase 3 init/self-tests after Phase 2.
 
-Pending:
-- QEMU runtime verification in a QEMU+OVMF environment (not available in sandbox).
+Verified (user QEMU/OVMF serial log, WSL2/Windows 11):
+- PMM initialized (4096 MiB managed, 248 MiB free reported at init).
+- VMM switched to kernel PML4 (HHDM 4GiB mapped, kernel mapped).
+- Heap initialized (2MiB mapped, 16MiB max).
+- PMM/VMM/heap self-tests passed and `MYOS: phase3 ok` printed.

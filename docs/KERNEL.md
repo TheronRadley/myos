@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Status:** IN DEVELOPMENT (Phase 3 baseline implemented; Phase 1/2 QEMU-verified; Phase 3 QEMU verification pending)
+**Status:** IN DEVELOPMENT (Phase 1/2/3 QEMU-verified)
 
 The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - boots via Limine v8 (UEFI)
