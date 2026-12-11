@@ -15,7 +15,8 @@ import sys
 import time
 
 
-MARKER = "MYOS: boot ok"
+DEFAULT_MARKER = "MYOS: boot ok"
+PHASE2_MARKER = "MYOS: phase2 ok"
 
 
 def main() -> int:
@@ -25,7 +26,10 @@ def main() -> int:
     ap.add_argument("--ovmf", required=True)
     ap.add_argument("--serial-log", required=True)
     ap.add_argument("--timeout", type=float, default=20.0)
+    ap.add_argument("--marker", default=DEFAULT_MARKER,
+                    help="Required success marker (default: MYOS: boot ok)")
     args = ap.parse_args()
+    marker = args.marker
 
     if shutil.which(args.qemu) is None and not os.path.exists(args.qemu):
         print(f"SKIP: qemu not found: {args.qemu} (blocker B-001)")
@@ -57,6 +61,7 @@ def main() -> int:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     deadline = time.time() + args.timeout
     found = False
+    phase2 = False
     panic = False
 
     try:
@@ -64,15 +69,40 @@ def main() -> int:
             if os.path.exists(args.serial_log):
                 with open(args.serial_log, "rb") as f:
                     data = f.read()
-                if MARKER.encode() in data:
-                    found = True
-                    break
-                if b"[KERNEL PANIC]" in data:
+                if b"[KERNEL PANIC]" in data or b"[EXCEPTION] CPU exception" in data:
+                    # Panic/fatal exception is always a failure signal.
                     panic = True
+                    # But still record whether marker appeared before panic.
+                    if marker.encode() in data:
+                        found = True
+                    if PHASE2_MARKER.encode() in data:
+                        phase2 = True
                     break
+                if marker.encode() in data:
+                    found = True
+                    # If looking for the default boot marker, give Phase 2 a brief
+                    # chance to appear too so the log/report is more informative.
+                    if marker == DEFAULT_MARKER and PHASE2_MARKER.encode() not in data:
+                        if time.time() < deadline - 0.5:
+                            time.sleep(0.2)
+                            continue
+                    if PHASE2_MARKER.encode() in data:
+                        phase2 = True
+                    break
+                if PHASE2_MARKER.encode() in data:
+                    phase2 = True
             if proc.poll() is not None:
-                # QEMU exited early
+                # QEMU exited early; give serial file a moment to flush.
                 time.sleep(0.1)
+                if os.path.exists(args.serial_log):
+                    with open(args.serial_log, "rb") as f:
+                        data = f.read()
+                    if marker.encode() in data:
+                        found = True
+                    if PHASE2_MARKER.encode() in data:
+                        phase2 = True
+                    if b"[KERNEL PANIC]" in data or b"[EXCEPTION] CPU exception" in data:
+                        panic = True
                 break
             time.sleep(0.2)
     finally:
@@ -90,11 +120,22 @@ def main() -> int:
             sys.stdout.write(f.read().decode("utf-8", errors="replace"))
     print("\n------------------")
 
+    # Re-read log for final reporting.
+    data = b""
+    if os.path.exists(args.serial_log):
+        with open(args.serial_log, "rb") as f:
+            data = f.read()
+    phase2 = PHASE2_MARKER.encode() in data
+
     if found:
-        print("SMOKE TEST PASS: boot marker found")
+        print(f"SMOKE TEST PASS: marker found: {marker}")
+        if phase2:
+            print(f"SMOKE TEST INFO: phase2 marker found: {PHASE2_MARKER}")
+        else:
+            print(f"SMOKE TEST INFO: phase2 marker NOT found: {PHASE2_MARKER}")
         return 0
     if panic:
-        print("SMOKE TEST FAIL: kernel panic marker found")
+        print("SMOKE TEST FAIL: panic/fatal exception marker found in serial log")
         return 1
     print("SMOKE TEST FAIL: boot marker not found")
     return 1

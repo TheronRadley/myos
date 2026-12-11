@@ -63,13 +63,26 @@ LDFLAGS := \
 # Kernel sources
 # -----------------------------
 KERNEL_ASM_SRCS := \
-	kernel/arch/x86_64/entry.S
+	kernel/arch/x86_64/entry.S \
+	kernel/arch/x86_64/gdt_load.S \
+	kernel/arch/x86_64/isr_stubs.S \
+	kernel/arch/x86_64/context_switch.S
 
 KERNEL_C_SRCS := \
 	kernel/arch/x86_64/boot.c \
 	kernel/arch/x86_64/serial.c \
 	kernel/arch/x86_64/console.c \
-	kernel/lib/string.c
+	kernel/arch/x86_64/gdt.c \
+	kernel/arch/x86_64/idt.c \
+	kernel/arch/x86_64/isr.c \
+	kernel/arch/x86_64/pic.c \
+	kernel/arch/x86_64/pit.c \
+	kernel/arch/x86_64/cpu.c \
+	kernel/arch/x86_64/apic.c \
+	kernel/arch/x86_64/ioapic.c \
+	kernel/arch/x86_64/percpu.c \
+	kernel/lib/string.c \
+	kernel/lib/printf.c
 
 KERNEL_OBJS := \
 	$(patsubst %.S,$(OBJ_DIR)/%.o,$(KERNEL_ASM_SRCS)) \
@@ -83,7 +96,8 @@ KERNEL_DEPS := $(KERNEL_OBJS:.o=.d)
 HOST_TEST_SRCS := \
 	tests/host/test_harness.c \
 	tests/host/test_string.c \
-	tests/host/test_console.c
+	tests/host/test_console.c \
+	tests/host/test_printf.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -148,6 +162,10 @@ $(TEST_BUILD_DIR)/test_string: tests/host/test_string.c kernel/lib/string.c
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_console: tests/host/test_console.c kernel/arch/x86_64/console.c kernel/lib/string.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_printf: tests/host/test_printf.c kernel/lib/printf.c kernel/lib/string.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
@@ -233,9 +251,9 @@ image: $(KERNEL_ELF)
 	fi
 	@mkdir -p $(DIST_DIR) $(BUILD_DIR)/iso-root/EFI/BOOT $(BUILD_DIR)/iso-root/boot/limine
 	cp $(KERNEL_ELF) $(BUILD_DIR)/iso-root/boot/limine/kernel.elf
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/boot/limine/limine.cfg
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/EFI/BOOT/limine.cfg
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/limine.cfg
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/boot/limine/limine.conf
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/EFI/BOOT/limine.conf
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/limine.conf
 	cp $(LIMINE_DIR)/BOOTX64.EFI $(BUILD_DIR)/iso-root/EFI/BOOT/BOOTX64.EFI
 	$(PYTHON) tools/build/make_image.py \
 		--root $(BUILD_DIR)/iso-root \

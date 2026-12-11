@@ -26,7 +26,7 @@ Known limitations:
 - No QEMU/OVMF in the current environment; boot has not been runtime-verified.
 - Kernel is a Phase 1 skeleton only (no interrupts, PMM, scheduler, syscalls, FS).
 
-### Phase 1 - Bootloader and Kernel Entry (2026-12-10, in progress)
+### Phase 1 - Bootloader and Kernel Entry (2026-12-10, VERIFIED by user QEMU/OVMF evidence)
 
 Added:
 - Fetched Limine v8.x-binary boot files (real `BOOTX64.EFI`).
@@ -38,5 +38,30 @@ Changed:
 - Serial driver now uses bounded TX wait to avoid infinite hang on broken/missing UART.
 - Framebuffer init rejects non-RGB framebuffer memory models.
 
+Fixed:
+- Renamed boot config to `limine.conf` (new Limine v8 format filename) to avoid Limine warning/20s timeout.
+- Added minimal FAT32 LFN support in image builder so `limine.conf` can be stored correctly.
+
 Blocked:
 - QEMU/OVMF runtime boot verification (no `qemu-system-x86_64`/OVMF in environment).
+
+### Phase 2 - CPU Architecture and Interrupts (2026-12-10, baseline implemented; QEMU runtime BLOCKED in sandbox)
+
+Added:
+- GDT/TSS setup (kernel/user segments, TSS with IST1 double-fault stack).
+- IDT with 256 gates and ASM ISR/IRQ stubs.
+- Exception/IRQ C dispatch with register diagnostics and fatal halt policy.
+- 8259 PIC remap/mask/EOI and PIT IRQ0 periodic tick driver.
+- CPU feature detection (CPUID/MSR helpers, vendor/brand/features).
+- LAPIC detection/MSR-enable groundwork and IOAPIC address-recording groundwork (MMIO access deferred).
+- BSP per-CPU groundwork and minimal context-switch primitive.
+- Minimal `kprintf`/`ksnprintf`.
+- In-kernel breakpoint (`int3`) and PIT-tick self-tests wired into boot path.
+- Host-side `test_printf` unit test.
+
+Changed:
+- `kmain()` now initializes Phase 2 subsystems after Phase 1 diagnostics and reports `MYOS: phase2 ok` when self-tests pass.
+- QEMU smoke test accepts `--marker` and reports Phase 2 marker presence.
+
+Blocked:
+- QEMU/OVMF runtime verification of exception + timer IRQ behavior (no `qemu-system-x86_64`/OVMF in sandbox).

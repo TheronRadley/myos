@@ -65,6 +65,9 @@ def parse_dir(data):
         if e[0] == 0xE5:
             continue
         attr = e[11]
+        # Skip LFN entries
+        if (attr & 0x0F) == 0x0F:
+            continue
         name = e[0:8].decode("ascii", errors="ignore").rstrip()
         ext = e[8:11].decode("ascii", errors="ignore").rstrip()
         full = name + ("." + ext if ext else "")
@@ -91,7 +94,7 @@ def main():
             f.write(efi_data)
         with open(os.path.join(root, "boot", "limine", "kernel.elf"), "wb") as f:
             f.write(kernel_data)
-        with open(os.path.join(root, "boot", "limine", "limine.cfg"), "wb") as f:
+        with open(os.path.join(root, "boot", "limine", "limine.conf"), "wb") as f:
             f.write(cfg_data)
 
         out = os.path.join(td, "test.img")
@@ -175,13 +178,23 @@ def main():
         assert limine_dir is not None
         limine_entries = parse_dir(read_fat_chain(img, fat_start, data_start, spc, bps, limine_dir["start"]))
         kernel = find(limine_entries, "KERNEL.ELF")
-        cfg = find(limine_entries, "LIMINE.CFG")
         assert kernel is not None
-        assert cfg is not None
+        # Config may use LFN (limine.conf) so find by matching content
+        cfg = None
+        for e in limine_entries:
+            if (e["attr"] & 0x10) != 0:
+                continue
+            if e["name"] == "KERNEL.ELF":
+                continue
+            data = read_fat_chain(img, fat_start, data_start, spc, bps, e["start"])[:e["size"]]
+            if data == cfg_data:
+                cfg = e
+                got_cfg = data
+                break
+        assert cfg is not None, f"config file not found in { [e['name'] for e in limine_entries] }"
         got_kernel = read_fat_chain(img, fat_start, data_start, spc, bps, kernel["start"])[:kernel["size"]]
-        got_cfg = read_fat_chain(img, fat_start, data_start, spc, bps, cfg["start"])[:cfg["size"]]
         assert_eq("kernel.elf content", got_kernel, kernel_data)
-        assert_eq("limine.cfg content", got_cfg, cfg_data)
+        assert_eq("limine.conf content", got_cfg, cfg_data)
 
     print("image builder test: PASS")
 

@@ -7,7 +7,7 @@
 ## Boot chain (intended)
 
 1. UEFI firmware loads `EFI/BOOT/BOOTX64.EFI` (Limine v8.x UEFI loader) from the ESP.
-2. Limine reads `limine.cfg` (from `boot/limine/`, `EFI/BOOT/`, or root).
+2. Limine reads `limine.conf` (from `boot/limine/`, `EFI/BOOT/`, or root).
 3. Limine loads `boot/limine/kernel.elf` (ELF64, higher-half).
 4. Limine sets up 64-bit long mode, paging, higher-half mapping, and a stack.
 5. Limine jumps to the kernel ELF entry point (`_start`).
@@ -39,9 +39,9 @@
 
 ```
 EFI/BOOT/BOOTX64.EFI      Limine UEFI loader
-EFI/BOOT/limine.cfg       Limine config copy
-limine.cfg                Limine config copy
-boot/limine/limine.cfg    Limine config (canonical)
+EFI/BOOT/limine.conf       Limine config copy
+limine.conf                Limine config copy
+boot/limine/limine.conf    Limine config (canonical)
 boot/limine/kernel.elf    MyOS kernel
 ```
 

@@ -14,7 +14,7 @@ The image is suitable for QEMU:
 
 Limitations (intentional for this phase):
   - FAT32 only (no FAT12/16)
-  - 8.3 short names only (no LFN entries)
+  - Minimal LFN support (enough for boot payload names like limine.conf)
   - No timestamps (fixed epoch)
   - No file deletion/compaction (build-once image)
   - Sufficient for the small boot payload (bootloader + config + kernel)
@@ -71,10 +71,25 @@ def align_up(value: int, align: int) -> int:
     return (value + align - 1) // align * align
 
 
-def make_83_name(name: str) -> bytes:
+def _fits_83(name: str) -> bool:
+    if name in (".", ".."):
+        return True
+    if "." in name:
+        base, ext = name.rsplit(".", 1)
+    else:
+        base, ext = name, ""
+    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'()-@^_`{}~")
+    base_up = base.upper()
+    ext_up = ext.upper()
+    if len(base) < 1 or len(base) > 8 or len(ext) > 3:
+        return False
+    return all(ch in allowed for ch in base_up + ext_up)
+
+
+def make_83_name(name: str, used: set[bytes] | None = None) -> bytes:
     """
     Convert a filename to a FAT 8.3 directory entry name (11 bytes).
-    Raises ValueError if the name does not fit 8.3.
+    If the name does not fit 8.3, generates a numeric-tail short alias (~N).
     """
     if name in (".", ".."):
         raw = name.ljust(11)
@@ -85,23 +100,84 @@ def make_83_name(name: str) -> bytes:
     else:
         base, ext = name, ""
 
-    base = base.upper()
-    ext = ext.upper()
-
+    base_up = base.upper()
+    ext_up = ext.upper()
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'()-@^_`{}~")
-    for ch in base + ext:
-        if ch not in allowed:
-            raise ValueError(
-                f"Name '{name}' contains character '{ch}' not representable in 8.3 "
-                f"without LFN support"
-            )
 
-    if len(base) < 1 or len(base) > 8 or len(ext) > 3:
-        raise ValueError(
-            f"Name '{name}' does not fit 8.3 (base<=8, ext<=3) and LFN is not supported"
-        )
+    def sanitize(s: str) -> str:
+        out = []
+        for ch in s:
+            out.append(ch if ch in allowed else "_")
+        return "".join(out) if out else "_"
 
-    return (base.ljust(8) + ext.ljust(3)).encode("ascii")
+    base_clean = sanitize(base_up)
+    ext_clean = sanitize(ext_up)
+
+    if _fits_83(name):
+        candidate = (base_up.ljust(8) + ext_up.ljust(3)).encode("ascii")
+        if used is None or candidate not in used:
+            if used is not None:
+                used.add(candidate)
+            return candidate
+        # fall through to alias if collision
+
+    ext3 = ext_clean[:3].ljust(3)
+    for n in range(1, 100000):
+        suffix = f"~{n}"
+        max_base = 8 - len(suffix)
+        base_part = (base_clean[:max_base] + suffix).ljust(8)
+        candidate = (base_part + ext3).encode("ascii", errors="replace")
+        if used is None or candidate not in used:
+            if used is not None:
+                used.add(candidate)
+            return candidate
+    raise ValueError(f"Could not generate short name for '{name}'")
+
+
+def lfn_checksum(name83: bytes) -> int:
+    s = 0
+    for b in name83:
+        s = (((s & 1) << 7) + (s >> 1) + b) & 0xFF
+    return s
+
+
+def make_lfn_entries(long_name: str, short_name83: bytes) -> bytes:
+    """Return LFN directory entries (to be placed before the short 8.3 entry)."""
+    ucs2: list[int] = []
+    for ch in long_name:
+        code = ord(ch)
+        if code > 0xFFFF:
+            code = 0xFFFD
+        ucs2.append(code)
+    ucs2.append(0x0000)  # null terminator
+    while len(ucs2) % 13 != 0:
+        ucs2.append(0xFFFF)
+
+    n_entries = len(ucs2) // 13
+    csum = lfn_checksum(short_name83)
+    result = bytearray()
+    # Store in reverse sequence order (last entry first on disk)
+    for seq in range(n_entries, 0, -1):
+        chunk = ucs2[(seq - 1) * 13: seq * 13]
+        entry = bytearray(32)
+        entry[0] = seq | (0x40 if seq == n_entries else 0)
+        for i in range(5):
+            struct.pack_into("<H", entry, 1 + i * 2, chunk[i])
+        entry[11] = 0x0F  # LFN attribute
+        entry[12] = 0
+        entry[13] = csum
+        for i in range(6):
+            struct.pack_into("<H", entry, 14 + i * 2, chunk[5 + i])
+        entry[26] = 0
+        entry[27] = 0
+        for i in range(2):
+            struct.pack_into("<H", entry, 28 + i * 2, chunk[11 + i])
+        result += entry
+    return bytes(result)
+
+
+def needs_lfn(name: str) -> bool:
+    return not _fits_83(name)
 
 
 @dataclass
@@ -300,28 +376,42 @@ class Fat32Builder:
         # '.' and '..' are already in cluster_data for non-root dirs;
         # for root, we must include them (or at least have a valid dir).
         entries = bytearray()
+        used_short: set[bytes] = set()
 
         if directory is self.root:
             # Root gets . entry pointing to itself (cluster 2)
-            entries += self._dir_entry(make_83_name("."), ATTR_DIR, directory.start_cluster, 0)
-            entries += self._dir_entry(make_83_name(".."), ATTR_DIR, 0, 0)
+            dot_name = make_83_name(".")
+            dotdot_name = make_83_name("..")
+            used_short.add(dot_name)
+            used_short.add(dotdot_name)
+            entries += self._dir_entry(dot_name, ATTR_DIR, directory.start_cluster, 0)
+            entries += self._dir_entry(dotdot_name, ATTR_DIR, 0, 0)
         else:
             # Reload existing '.' and '..' from cluster_data first 64 bytes
             existing = self.cluster_data.get(directory.start_cluster, b"")
             if len(existing) >= 64:
                 entries += existing[:64]
+                # Mark the dot/dotdot names as used
+                used_short.add(existing[0:11])
+                used_short.add(existing[32:43])
             else:
-                entries += self._dir_entry(make_83_name("."), ATTR_DIR, directory.start_cluster, 0)
-                entries += self._dir_entry(make_83_name(".."), ATTR_DIR, directory.start_cluster, 0)
+                dot_name = make_83_name(".")
+                dotdot_name = make_83_name("..")
+                used_short.add(dot_name)
+                used_short.add(dotdot_name)
+                entries += self._dir_entry(dot_name, ATTR_DIR, directory.start_cluster, 0)
+                entries += self._dir_entry(dotdot_name, ATTR_DIR, directory.start_cluster, 0)
 
         # Add child entries sorted for determinism
         for key in sorted(directory.children.keys()):
             child = directory.children[key]
-            name83 = make_83_name(child.name)
+            short = make_83_name(child.name, used=used_short)
+            if needs_lfn(child.name):
+                entries += make_lfn_entries(child.name, short)
             if isinstance(child, FatDir):
-                entries += self._dir_entry(name83, ATTR_DIR, child.start_cluster, 0)
+                entries += self._dir_entry(short, ATTR_DIR, child.start_cluster, 0)
             else:
-                entries += self._dir_entry(name83, 0x20, child.start_cluster, child.size)
+                entries += self._dir_entry(short, 0x20, child.start_cluster, child.size)
         return bytes(entries)
 
     def _finalize_directories(self) -> None:

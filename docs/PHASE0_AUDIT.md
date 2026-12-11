@@ -141,7 +141,7 @@ Summary:
 - `CHANGELOG.md`
 - `Makefile`
 - `linker.ld`
-- `boot/limine/limine.cfg`
+- `boot/limine/limine.conf`
 - `kernel/arch/x86_64/entry.S`
 - `kernel/arch/x86_64/boot.c`
 - `kernel/arch/x86_64/serial.c`
