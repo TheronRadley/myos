@@ -38,5 +38,9 @@ Changed:
 - Serial driver now uses bounded TX wait to avoid infinite hang on broken/missing UART.
 - Framebuffer init rejects non-RGB framebuffer memory models.
 
+Fixed:
+- Renamed boot config to `limine.conf` (new Limine v8 format filename) to avoid Limine warning/20s timeout.
+- Added minimal FAT32 LFN support in image builder so `limine.conf` can be stored correctly.
+
 Blocked:
 - QEMU/OVMF runtime boot verification (no `qemu-system-x86_64`/OVMF in environment).

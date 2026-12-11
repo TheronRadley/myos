@@ -233,9 +233,9 @@ image: $(KERNEL_ELF)
 	fi
 	@mkdir -p $(DIST_DIR) $(BUILD_DIR)/iso-root/EFI/BOOT $(BUILD_DIR)/iso-root/boot/limine
 	cp $(KERNEL_ELF) $(BUILD_DIR)/iso-root/boot/limine/kernel.elf
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/boot/limine/limine.cfg
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/EFI/BOOT/limine.cfg
-	cp boot/limine/limine.cfg $(BUILD_DIR)/iso-root/limine.cfg
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/boot/limine/limine.conf
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/EFI/BOOT/limine.conf
+	cp boot/limine/limine.conf $(BUILD_DIR)/iso-root/limine.conf
 	cp $(LIMINE_DIR)/BOOTX64.EFI $(BUILD_DIR)/iso-root/EFI/BOOT/BOOTX64.EFI
 	$(PYTHON) tools/build/make_image.py \
 		--root $(BUILD_DIR)/iso-root \

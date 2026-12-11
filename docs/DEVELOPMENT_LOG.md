@@ -36,7 +36,7 @@ file and `ROADMAP.md` before making changes.
   - `kernel/arch/x86_64/console.c` — framebuffer console (basic glyph/character rendering).
   - Kernel headers under `kernel/include/kernel/`.
   - Vendored `limine.h` protocol header.
-- Limine boot config (`boot/limine/limine.cfg`).
+- Limine boot config (`boot/limine/limine.conf`).
 - Pure-Python image builder (`tools/build/make_image.py`).
 - Host-side test harness and tests (`tests/host/`).
 
@@ -86,7 +86,7 @@ make run-headless
 - Built a real bootable image (`make image`) with:
   - `EFI/BOOT/BOOTX64.EFI` (Limine v8 UEFI loader)
   - `boot/limine/kernel.elf` (MyOS kernel)
-  - `limine.cfg` copied to `boot/limine/`, `EFI/BOOT/`, and ESP root
+  - `limine.conf` copied to `boot/limine/`, `EFI/BOOT/`, and ESP root
 - Verified image contents by parsing GPT+FAT32 structures: all expected files present; kernel SHA256 in image matches `build/kernel.elf`.
 - Added QEMU smoke test script `tests/integration/qemu_smoke.py` and wired `make qemu-smoke` to use it (polls serial log for `MYOS: boot ok`, graceful SKIP when QEMU/OVMF missing).
 - Hardened serial driver: bounded TX wait timeout (prevents infinite hang on missing/broken UART); disables serial output after timeout.

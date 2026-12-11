@@ -64,7 +64,7 @@ keeps early kernel development inspectable.
 - **Kernel binary:** ELF64 (`ET_EXEC`/`ET_DYN` as produced by linker script; loaded by Limine).
 - **Kernel virtual base:** higher-half, `0xFFFFFFFF80000000` (standard Limine higher-half kernel).
 - **Boot artifact:** raw GPT disk image containing a FAT32 EFI System Partition (ESP).
-  - ESP contains: `EFI/BOOT/BOOTX64.EFI` (Limine UEFI loader), `limine.cfg`, `kernel.elf`.
+  - ESP contains: `EFI/BOOT/BOOTX64.EFI` (Limine UEFI loader), `limine.conf`, `kernel.elf`.
   - Rationale: pure-Python image builder works without `mtools`, `xorriso`, or root privileges.
 - **ISO image:** deferred until `xorriso` is available (not required for UEFI disk boot in QEMU).
 
