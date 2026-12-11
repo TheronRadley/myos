@@ -196,10 +196,11 @@ Completed groundwork:
 - [x] QEMU runtime verification of scheduler/thread demo — VERIFIED (user-run QEMU BIOS/SeaBIOS, 2026-12-11; interleaved `[task A]`/`[task B]` output, clean exits, no crash)
 - [x] Console output guard (code present, needs QEMU confirmation): `kprintf` IRQ-save spinlock to prevent garbled serial/console interleaving during preemption
 - [x] Idle-task scheduler fallback + `tasks` debug command (`sched_dump`) (code present, needs QEMU confirmation)
-- [x] Process-model groundwork (code present, needs QEMU confirmation): fixed process table (`kernel/core/process.c`, `kernel/include/kernel/process.h`) with PID/name/state/kind/PML4 placeholder, bootstrap kernel process registration, `ps` debug command; not yet wired into scheduler context switching
+- [x] Process-model groundwork (code present, needs QEMU confirmation): fixed process table (`kernel/core/process.c`, `kernel/include/kernel/process.h`) with PID/name/state/kind/PML4 placeholder, bootstrap kernel process registration, `ps` debug command
+- [x] Task<->process linkage groundwork (code present, needs QEMU confirmation): kernel threads get process records/PIDs (`task.pid`), scheduler exit marks owning process zombie; syscall ID/dispatch groundwork (`kernel/core/syscall.c`, `kernel/include/kernel/syscall.h`) for exit/yield/getpid/sleep/debug_write (no ring-3 entry yet)
 
 Pending:
-- [ ] Wire process identity into scheduler/task lifecycle (task->process linkage, per-process accounting)
+- [ ] Per-process resource accounting / wait-reap semantics (process lifecycle beyond minimal zombie marking)
 - [ ] Real process address-space management (per-process PML4, kernel/user mappings, CR3 switching)
 - [ ] User-mode threads/processes (ring 3), TSS/RSP0 user-entry groundwork
 - [ ] Syscalls for process lifecycle (fork/exec/exit/wait/yield/sleep) and syscall ABI

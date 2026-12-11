@@ -41,6 +41,7 @@
 #include <kernel/virtio_blk.h>
 #include <kernel/sched.h>
 #include <kernel/process.h>
+#include <kernel/syscall.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -973,6 +974,9 @@ void kmain(void) {
 
     /* Process model groundwork (Phase 5/6 boundary). */
     process_init();
+
+    /* Syscall ABI groundwork (dispatch table / IDs only; no ring-3 entry yet). */
+    syscall_init();
 
     /* Phase 5 groundwork: minimal scheduler + kernel threads demo. */
     sched_init();

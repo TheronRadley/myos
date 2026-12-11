@@ -21,6 +21,7 @@ typedef enum {
 
 struct task {
     uint32_t id;
+    uint32_t pid;           /* owning process id (0 = bootstrap kernel process) */
     task_state_t state;
     char name[TASK_NAME_MAX];
     uint64_t rsp;           /* saved kernel stack pointer */

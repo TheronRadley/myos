@@ -17,6 +17,8 @@ Added:
 - Process-model groundwork: `kernel/include/kernel/process.h` + `kernel/core/process.c` (fixed process table, PID/name/state/kind/PML4 placeholder, bootstrap kernel process registration, `process_dump()`).
 - Kernel debug command `ps` for process-table inspection.
 - `process_init()` wired into boot before scheduler init.
+- Task<->process linkage groundwork: scheduler-created kernel threads get process records/PIDs (`task.pid`), `tasks` shows PID, task exit marks owning process zombie.
+- Syscall ABI/dispatch groundwork: `kernel/include/kernel/syscall.h` + `kernel/core/syscall.c` (syscall IDs + kernel-side dispatch for `debug_write/exit/yield/getpid/sleep_ticks`; no ring-3 entry yet), initialized at boot.
 
 Known limitations / verification:
 - Host build + host tests pass (`make clean && make -j4 && make test`) in this environment.

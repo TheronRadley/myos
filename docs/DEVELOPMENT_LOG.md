@@ -608,6 +608,7 @@ Key serial evidence (user-provided):
 - **Scheduler cleanup** (`kernel/core/sched.c`, `kernel/include/kernel/sched.h`): added a minimal idle kernel thread (`idle`, `sti;hlt` loop) as a fallback runnable context; added `sched_dump()` and debug command `tasks` for task inspection.
 - **Process-model groundwork** (`kernel/include/kernel/process.h`, `kernel/core/process.c`, `kernel/arch/x86_64/boot.c`, `Makefile`): added a fixed process table with PID/name/state/kind (`kernel`/future `user`) and a `pml4_phys` placeholder (0 = shared kernel/global mapping). Registered the bootstrap kernel process (PID 0) during boot (`process_init()`), exposed `process_dump()` via debug command `ps`. Not yet wired into scheduler context switching, per-process address spaces, user mode, or syscalls.
 - **Debug prompt** (`kernel/arch/x86_64/boot.c`): help text now includes `ps` and `tasks`.
+- **Task<->process linkage + syscall groundwork** (same session, follow-up): `task.pid` links scheduler tasks to process records; kernel-thread creation registers a kernel process; scheduler exit marks owning process zombie; `tasks` shows PID. Added syscall ID/dispatch groundwork (`kernel/include/kernel/syscall.h`, `kernel/core/syscall.c`) with kernel-side handlers for `debug_write/exit/yield/getpid/sleep_ticks` and boot-time `syscall_init()` (no ring-3 syscall entry path yet).
 
 ### Verification
 - `make clean && make -j4` PASS.

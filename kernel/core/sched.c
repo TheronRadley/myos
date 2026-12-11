@@ -11,6 +11,7 @@
 #include <kernel/string.h>
 #include <kernel/pit.h>
 #include <kernel/context.h>
+#include <kernel/process.h>
 
 #define SCHED_TIMESLICE_TICKS 10
 
@@ -162,8 +163,13 @@ static int create_thread_internal(const char *name, void (*entry)(void *arg), vo
     }
     k_memset(stack, 0, TASK_STACK_SIZE);
 
+    /* Process-model groundwork: each kernel thread gets a kernel process record. */
+    process_t *proc = process_create_kernel(name);
+    uint32_t pid = proc ? proc->pid : 0;
+
     k_memset(t, 0, sizeof(*t));
     t->id = g_next_id++;
+    t->pid = pid;
     t->state = TASK_RUNNABLE;
     task_set_name(t, name);
     t->stack_base = stack;
@@ -176,8 +182,8 @@ static int create_thread_internal(const char *name, void (*entry)(void *arg), vo
 
     if (out) *out = t;
 
-    kprintf("[sched] created task %u '%s' rsp=0x%lx stack=0x%lx..0x%lx\n",
-            (unsigned)t->id, t->name, (unsigned long)t->rsp,
+    kprintf("[sched] created task %u pid=%u '%s' rsp=0x%lx stack=0x%lx..0x%lx\n",
+            (unsigned)t->id, (unsigned)t->pid, t->name, (unsigned long)t->rsp,
             (unsigned long)(uintptr_t)stack,
             (unsigned long)(uintptr_t)(stack + TASK_STACK_SIZE));
     return (int)t->id;
@@ -196,6 +202,7 @@ void sched_init(void) {
     /* Task 0 represents the current bootstrap/kernel-main context. */
     struct task *boot = &g_tasks[0];
     boot->id = 0;
+    boot->pid = 0;
     boot->state = TASK_RUNNING;
     task_set_name(boot, "bootstrap");
     boot->rsp = 0; /* will be filled on first context switch out */
@@ -287,7 +294,14 @@ void sched_exit(void) {
         }
     }
     __asm__ volatile ("cli");
-    kprintf("[sched] task %u (%s) exited\n", (unsigned)g_current->id, g_current->name);
+    kprintf("[sched] task %u pid=%u (%s) exited\n",
+            (unsigned)g_current->id, (unsigned)g_current->pid, g_current->name);
+    /* Mark owning process as zombie (groundwork; no wait()/reap syscall yet). */
+    process_t *proc = process_find(g_current->pid);
+    if (proc && proc->pid != 0) {
+        proc->state = PROC_STATE_ZOMBIE;
+        proc->exit_code = 0;
+    }
     g_current->state = TASK_ZOMBIE;
     schedule();
     /* Should not return; if it does, park safely. */
@@ -307,12 +321,13 @@ static const char *task_state_str(task_state_t s) {
 }
 
 void sched_dump(void) {
-    kprintf("ID   STATE    RUN_TICKS   WAKE_TICK   RSP                NAME\n");
+    kprintf("ID   PID  STATE    RUN_TICKS   WAKE_TICK   RSP                NAME\n");
     for (int i = 0; i < TASK_MAX; i++) {
         struct task *t = &g_tasks[i];
         if (t->state == TASK_UNUSED) continue;
-        kprintf("%-4u %-8s %-11lu %-11lu 0x%016lx %s%s\n",
+        kprintf("%-4u %-4u %-8s %-11lu %-11lu 0x%016lx %s%s\n",
                 (unsigned)t->id,
+                (unsigned)t->pid,
                 task_state_str(t->state),
                 (unsigned long)t->run_ticks,
                 (unsigned long)t->wake_tick,
