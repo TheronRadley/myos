@@ -123,6 +123,12 @@ make run-bios
 make run-bios-headless
 ```
 
+To boot BIOS with a virtio-blk test disk attached (for block-driver proof):
+
+```sh
+make run-bios-blk
+```
+
 ## Toolchain check
 
 ```sh

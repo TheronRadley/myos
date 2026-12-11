@@ -134,3 +134,17 @@ Verified (user-run QEMU, 2026-12-11):
 
 Pending:
 - Remaining Phase 4 scope (block-device interface, USB/network architecture, broader ACPI table use beyond MADT).
+
+### Phase 4 - Block-device interface + virtio-blk (2026-12-12, implemented/host-tested; QEMU pending)
+
+Added:
+- Minimal block-device interface (`kernel/core/block.c`, `kernel/include/kernel/block.h`): register/get/find/read/write with bounds checks.
+- Virtio-blk legacy PCI driver (`kernel/arch/x86_64/virtio_blk.c`): probes transitional virtio-blk (1AF4:1001), legacy I/O BAR setup, single virtqueue, polling read/write (single-sector), block-device registration.
+- Boot-time block self-test (when a virtio-blk device is present): reads LBA0 and prints `MYOS: block ok` if MBR signature `55 AA` is present.
+- PCI config write helpers (`pci_config_write16/32`).
+- Host test: `tests/host/test_block.c`.
+- QEMU/Makefile support: `make blk-disk`, `make run-bios-blk`, `make run-bios-blk-headless`, `make qemu-smoke-blk`, and smoke script `--blk-image` option.
+
+Pending:
+- QEMU runtime verification of virtio-blk read (`MYOS: block ok`).
+- Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT).

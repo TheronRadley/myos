@@ -19,8 +19,9 @@ This document records important limitations honestly. It is updated as the proje
 - No syscall interface.
 - No user mode.
 - No filesystem.
-- No block/network/USB drivers.
-- Phase 4 remains incomplete: block-device interface, USB/network architecture, and broader ACPI table use beyond MADT are still pending. The device registry is minimal (static bookkeeping only, no driver bind/probe lifecycle).
+- Block-device support is minimal: a block interface and a virtio-blk legacy PCI driver exist (polling, single-sector requests, no IRQ, no modern virtio-pci, no partition/filesystem layer). Not QEMU-verified yet.
+- No network/USB drivers.
+- Phase 4 remains incomplete: USB/network architecture and broader ACPI table use beyond MADT are still pending. The device registry is minimal (static bookkeeping only, no driver bind/probe lifecycle).
 - IOAPIC+LAPIC routing is implemented (MADT parse, ISO resolution, PIT/keyboard redirection, LAPIC EOI, PIC disable/fallback) and was QEMU-verified on 2026-12-11 (IRQ0->GSI2 override, keyboard IRQ1 routed, keys echoed). Legacy PIC remains the fallback when MADT/IOAPIC is unavailable.
 - APIC timer/HPET not implemented.
 - No SMP.

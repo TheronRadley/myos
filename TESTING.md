@@ -78,11 +78,23 @@ python3 tests/integration/qemu_smoke.py --image dist/myos.img \
   --serial-log /tmp/myos-serial.log --marker "MYOS: phase4 ok"
 ```
 
+For the virtio-blk block-driver smoke (attaches a test disk):
+
+```sh
+make blk-disk
+python3 tests/integration/qemu_smoke.py --image dist/myos.img \
+  --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd \
+  --serial-log /tmp/myos-serial.log --blk-image build/test-blk.img --marker "MYOS: block ok"
+```
+
+Or: `make qemu-smoke-blk`.
+
 To see the VGA text-mode console visually (BIOS/SeaBIOS path, no OVMF):
 
 ```sh
 make run-bios          # graphical
 make run-bios-headless # serial stdio only
+make run-bios-blk      # graphical BIOS + virtio-blk test disk
 ```
 
 Manual keyboard proof (after `MYOS: phase4 ok` the kernel enters a PS/2 echo loop):
@@ -135,9 +147,11 @@ Future additions:
 | `tests/host/test_vga_text.c` | host unit | PASS |
 | `tests/host/test_device.c` | host unit | PASS |
 | `tests/host/test_madt.c` | host unit | PASS |
+| `tests/host/test_block.c` | host unit | PASS |
 | `tests/host/test_image_builder.py` | host unit | PASS |
 | Build + ELF verification | build check | PASS |
 | QEMU boot smoke (`MYOS: phase4 ok`) | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive, 2026-12-10/2026-12-11; not reproducible in sandbox). Includes MADT/APIC routing + keyboard echo verification. |
+| QEMU virtio-blk smoke (`MYOS: block ok`) | integration | NOT RUN in sandbox (requires QEMU/OVMF; use `make qemu-smoke-blk`) |
 
 ## Environment limitations (Phase 0 audit)
 

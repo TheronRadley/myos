@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo slices QEMU-verified; broader Phase 4 scope still pending)
+- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo slices QEMU-verified; block-device interface + virtio-blk slice implemented/host-tested, QEMU verification pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT parsing, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11; keyboard echo typed in BIOS QEMU).
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT parsing, PCI enumeration, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop, block-device interface, virtio-blk legacy PCI driver) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11). Block-device/virtio-blk slice is not yet QEMU-verified.
 
 ## Phase plan
 
@@ -148,7 +148,7 @@ Evidence (user QEMU/OVMF, WSL2 Ubuntu on Windows 11, 2026-12-10):
 - Completion: `MYOS: phase3 ok` then clean halt.
 
 ### Phase 4 — Hardware Abstraction and Drivers
-**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo slice QEMU-verified; broader phase scope still pending)
+**Status:** IN DEVELOPMENT (2026-12-10 baseline slice QEMU-verified; 2026-12-11 MADT/APIC routing + device registry + keyboard echo slice QEMU-verified; 2026-12-12 block-device/virtio-blk slice implemented/host-tested, QEMU verification pending)
 
 Planned scope: device model, PCI enumeration, serial/timer/keyboard/RTC/console drivers, ACPI foundations, block-device interface, USB/network architecture.
 
@@ -166,11 +166,13 @@ Completed slices:
 - [x] Minimal device/driver registry (register/list/dump; host-tested)
 - [x] Minimal in-kernel PS/2 keyboard interactive echo loop (VGA/serial) for runtime keypress proof
 - [x] QEMU runtime verification of MADT/APIC routing + keyboard interactive echo — VERIFIED (user-run QEMU OVMF smoke `MYOS: phase4 ok` + BIOS/SeaBIOS interactive run, 2026-12-11; typed keys echoed in QEMU window)
-- [ ] Block-device interface
+- [x] Block-device interface (minimal register/read/write API; host-tested)
+- [x] Virtio-blk legacy PCI driver (polling, single-sector read/write) + boot-time LBA0 read self-test when device present (implemented/host-tested; QEMU verification pending)
+- [ ] QEMU runtime verification of virtio-blk block read (`MYOS: block ok` with attached test disk) — pending
 - [ ] USB/network architecture
 - [ ] Broader ACPI table parsing/use beyond MADT (HPET/MCFG use, etc.)
 
-Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice and MADT/APIC routing + keyboard echo slice are QEMU-verified; remaining Phase 4 scope still pending.
+Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline slice and MADT/APIC routing + keyboard echo slice are QEMU-verified; block/virtio-blk slice awaits QEMU runtime evidence.
 
 ### Phase 5 — Process and Thread Management
 **Status:** NOT STARTED

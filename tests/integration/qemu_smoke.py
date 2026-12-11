@@ -28,6 +28,8 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--marker", default=DEFAULT_MARKER,
                     help="Required success marker (default: MYOS: boot ok)")
+    ap.add_argument("--blk-image", default=None,
+                    help="Optional raw disk image to attach as virtio-blk (legacy PCI)")
     args = ap.parse_args()
     marker = args.marker
 
@@ -56,6 +58,14 @@ def main() -> int:
         "-drive", f"if=pflash,format=raw,readonly=on,file={args.ovmf}",
         "-drive", f"format=raw,file={args.image}",
     ]
+    if args.blk_image:
+        if not os.path.exists(args.blk_image):
+            print(f"ERROR: blk image not found: {args.blk_image}")
+            return 1
+        cmd += [
+            "-drive", f"if=none,id=vd0,format=raw,file={args.blk_image}",
+            "-device", "virtio-blk-pci,drive=vd0,disable-modern=on",
+        ]
 
     print("Running:", " ".join(cmd))
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

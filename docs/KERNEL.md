@@ -32,10 +32,11 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 - initializes CMOS RTC and reads current time
 - initializes PS/2 keyboard driver (IRQ1, scancode set 1 ring buffer/key events)
 - maintains a minimal device/driver registry for boot diagnostics
+- exposes a minimal block-device interface and a virtio-blk legacy PCI driver (polling; LBA0 read self-test when a virtio-blk disk is attached)
 - prints `MYOS: phase4 ok` when the Phase 4 baseline slice checks pass
 - enters a minimal PS/2 keyboard echo loop (type to echo, ESC to halt) for interactive runtime proof
 
-It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, block/network drivers, APIC timer/HPET/IOAPIC IRQ routing, SMP, a formal device/driver registry, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks).
+It does **not** yet implement: scheduler/processes, syscalls, user mode, filesystem, network/USB drivers, APIC timer/HPET, SMP, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks). Block-device support is limited to a minimal virtio-blk legacy PCI proof driver (no partition/filesystem layer).
 
 ## Entry path
 
@@ -58,7 +59,9 @@ It does **not** yet implement: scheduler/processes, syscalls, user mode, filesys
 - `kernel/arch/x86_64/rtc.c` — CMOS RTC
 - `kernel/arch/x86_64/keyboard.c` — PS/2 keyboard IRQ1 driver
 - `kernel/arch/x86_64/vga_text.c` — VGA text mode console (0xB8000)
+- `kernel/arch/x86_64/virtio_blk.c` — virtio-blk legacy PCI block driver (polling)
 - `kernel/core/device.c` — minimal device/driver registry
+- `kernel/core/block.c` — minimal block-device interface
 
 ## Source layout (current)
 
@@ -92,12 +95,13 @@ kernel/
     heap.c           Kernel heap
   core/
     device.c         Minimal device/driver registry
+    block.c          Minimal block-device interface
   include/
     limine.h         Vendored Limine v8 protocol header
     kernel/
-      acpi.h apic.h boot.h console.h context.h cpu.h device.h font8x8_basic.h gdt.h
+      acpi.h apic.h block.h boot.h console.h context.h cpu.h device.h font8x8_basic.h gdt.h
       heap.h idt.h io.h ioapic.h isr.h keyboard.h pci.h percpu.h pic.h pit.h
-      pmm.h printf.h rtc.h serial.h string.h types.h vga_text.h vmm.h
+      pmm.h printf.h rtc.h serial.h string.h types.h vga_text.h virtio_blk.h vmm.h
   lib/
     printf.c         Minimal kprintf/ksnprintf
     string.c         Freestanding string/memory helpers

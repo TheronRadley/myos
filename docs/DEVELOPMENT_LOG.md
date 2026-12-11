@@ -380,3 +380,43 @@ Key serial evidence (user-provided):
 ### Status
 - MADT/APIC routing + device registry + keyboard echo slice is **QEMU-verified** (OVMF smoke + BIOS interactive).
 - Remaining Phase 4 scope still pending: block-device interface, USB/network architecture, broader ACPI table use beyond MADT.
+
+## 2026-12-12 — Phase 4 slice: block-device interface + virtio-blk (implemented, QEMU pending)
+
+### Session context
+- Branch: `arena/ae924361-myos` (active), branched from `ecef137` (main).
+- Starting point: MADT/APIC routing + keyboard echo slice QEMU-verified.
+
+### What was done
+- Block interface:
+  - Added `kernel/include/kernel/block.h` and `kernel/core/block.c` (minimal fixed-size block-device registry; read/write with bounds validation; find/get helpers).
+- Virtio-blk driver:
+  - Added `kernel/include/kernel/virtio_blk.h` and `kernel/arch/x86_64/virtio_blk.c`.
+  - Legacy/transitional virtio-blk PCI probe (`1AF4:1001`), BAR0 I/O-port setup, feature negotiation (no advanced features), single virtqueue allocated from PMM, polling read/write (single-sector requests).
+  - Registers as block device `virtio-blk0` on success.
+- PCI:
+  - Added `pci_config_write16/32` helpers.
+- Boot integration:
+  - `phase4_init` initializes block subsystem, probes virtio-blk after PCI init.
+  - If a virtio-blk device is present, reads LBA0 and prints sector signature/bytes; prints `MYOS: block ok` when MBR signature `55 AA` is present.
+  - If no virtio-blk device is present, logs and continues (does not fail existing smoke).
+- Tooling:
+  - Makefile targets: `blk-disk`, `run-bios-blk`, `run-bios-blk-headless`, `qemu-smoke-blk`.
+  - `tests/integration/qemu_smoke.py` supports `--blk-image` to attach a legacy virtio-blk test disk.
+- Tests:
+  - Added `tests/host/test_block.c` (register/read/bounds/reject-bad cases).
+
+### Tests/build
+- `make clean && make -j4` — PASS.
+- `make test` — PASS (includes `test_block`).
+
+### Not verified (honest)
+- No QEMU runtime verification in this sandbox.
+- Virtio-blk read/write path not runtime-verified.
+- Only legacy virtio-blk PCI (`disable-modern=on`) is supported; modern virtio-pci not implemented.
+- Driver is polling-only and single-sector per request.
+
+### Next steps
+1. Run: `make clean && make && make blk-disk && python3 tests/integration/qemu_smoke.py --image dist/myos.img --ovmf /usr/share/OVMF/OVMF_CODE_4M.fd --serial-log /tmp/myos-serial.log --blk-image build/test-blk.img --marker "MYOS: block ok"` (or `make qemu-smoke-blk`).
+2. Run graphical BIOS: `make run-bios-blk` and confirm serial shows virtio-blk probe, LBA0 read, and `MYOS: block ok`.
+3. After verification, continue Phase 4 with remaining scope (USB/network architecture, broader ACPI table use) or start Phase 6 storage/filesystem groundwork on top of the block interface.

@@ -37,6 +37,8 @@
 #include <kernel/acpi.h>
 #include <kernel/vga_text.h>
 #include <kernel/device.h>
+#include <kernel/block.h>
+#include <kernel/virtio_blk.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -593,6 +595,32 @@ static void phase4_init(void) {
 
     pci_init();
     device_register("pci", DEVICE_TYPE_PCI, "pci", 0xFFFF);
+
+    /* Block devices (optional): probe virtio-blk and run a read self-test. */
+    block_init();
+    if (virtio_blk_init(g_boot_info.hhdm_offset) == 0) {
+        struct block_device *bd = block_get(0);
+        if (bd) {
+            device_register(bd->name, DEVICE_TYPE_STORAGE, "virtio-blk", 0xFFFF);
+            uint8_t sector[512];
+            k_memset(sector, 0, sizeof(sector));
+            if (block_read(bd, 0, 1, sector) == 0) {
+                kprintf("[block] read LBA0 ok sig=%02x %02x first8=%02x %02x %02x %02x %02x %02x %02x %02x\n",
+                        (unsigned)sector[510], (unsigned)sector[511],
+                        (unsigned)sector[0], (unsigned)sector[1], (unsigned)sector[2], (unsigned)sector[3],
+                        (unsigned)sector[4], (unsigned)sector[5], (unsigned)sector[6], (unsigned)sector[7]);
+                if (sector[510] == 0x55 && sector[511] == 0xAA) {
+                    kprintf("MYOS: block ok\n");
+                } else {
+                    kprintf("[block] LBA0 read succeeded but MBR signature missing\n");
+                }
+            } else {
+                kprintf("[block] read LBA0 failed\n");
+            }
+        }
+    } else {
+        kprintf("[block] no virtio-blk device (skipping block self-test)\n");
+    }
 
     rtc_init();
     device_register("rtc", DEVICE_TYPE_RTC, "cmos-rtc", 0xFFFF);

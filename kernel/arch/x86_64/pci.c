@@ -36,6 +36,19 @@ uint8_t pci_config_read8(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset
     return (uint8_t)((v >> ((offset & 3) * 8)) & 0xFF);
 }
 
+void pci_config_write32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t value) {
+    outl(PCI_CONFIG_ADDRESS, pci_addr(bus, slot, func, offset));
+    outl(PCI_CONFIG_DATA, value);
+}
+
+void pci_config_write16(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint16_t value) {
+    uint32_t v = pci_config_read32(bus, slot, func, offset);
+    uint32_t shift = (offset & 2) * 8;
+    v &= ~(0xFFFFu << shift);
+    v |= ((uint32_t)value << shift);
+    pci_config_write32(bus, slot, func, offset, v);
+}
+
 static void pci_add_device(uint8_t bus, uint8_t slot, uint8_t func) {
     if (g_device_count >= PCI_MAX_DEVICES) return;
     struct pci_device *d = &g_devices[g_device_count++];
