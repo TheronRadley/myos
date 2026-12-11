@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 4 (Hardware Abstraction and Drivers) — IN DEVELOPMENT (baseline + MADT/APIC routing + device registry + keyboard echo + virtio-blk block + HPET/MCFG/ECAM + FADT/PM-timer slices QEMU-verified; kernel debug prompt QEMU-verified, ACPI reset helper wired but reboot path not manually exercised; USB/network scope still pending)
+- **Active phase:** Phase 5 groundwork started (scheduler/kernel threads) while Phase 4 remains IN DEVELOPMENT (USB/network and broader ACPI use still pending)
 - **Last completed phase:** Phase 3 — VERIFIED (QEMU/OVMF serial evidence: PMM/VMM/heap init, self-tests passed, `MYOS: phase3 ok`; see dev log)
-- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT/HPET/MCFG/FADT parsing, PCI enumeration with optional ECAM/MMCONFIG config access, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, keyboard echo loop, block-device interface, virtio-blk legacy PCI driver, HPET counter MMIO probe, ACPI PM-timer probe) and boot-path diagnostics; host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline slice is VERIFIED (QEMU BIOS/SeaBIOS, 2026-12-10). MADT/APIC routing + keyboard echo slice is VERIFIED (QEMU OVMF smoke + BIOS interactive, 2026-12-11). Virtio-blk block slice is VERIFIED (QEMU BIOS/SeaBIOS with attached virtio-blk test disk, 2026-12-11; `MYOS: block ok`, LBA0 read matched test signature). HPET/MCFG/ECAM slice is VERIFIED (user-run QEMU OVMF smoke + BIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, MCFG ECAM enabled, PCI/virtio-blk still working). FADT/PM-timer slice is VERIFIED (user-run QEMU OVMF smoke + BIOS interactive with virtio-blk disk, 2026-12-11; FADT parsed, PM timer counter advancing).
+- **Repository state:** builds a freestanding x86_64 kernel ELF with Phase 2/3 baselines plus Phase 4 driver-foundation work (ACPI RSDP/RSDT/XSDT + MADT/HPET/MCFG/FADT parsing, PCI enumeration with optional ECAM/MMCONFIG config access, CMOS RTC, PS/2 keyboard IRQ1 driver, VGA text-mode console, IOAPIC/LAPIC routing groundwork, minimal device registry, block-device interface, virtio-blk legacy PCI driver, HPET counter MMIO probe, ACPI PM-timer probe, kernel debug prompt) and initial Phase 5 scheduler groundwork (kernel task structs, round-robin scheduler, timer-driven preemption hook, kernel thread demo). Host-side + image-builder tests pass. Phase 1, 2, and 3 are VERIFIED from user-run QEMU/OVMF serial logs. Phase 4 baseline/routing/block/ACPI slices are QEMU-verified as recorded below; the Phase 5 scheduler slice is host-built and **QEMU verification pending**.
 
 ## Phase plan
 
@@ -182,9 +182,27 @@ Completed slices:
 Acceptance criteria (phase target): not yet fully met (phase scope remains in progress). Baseline, MADT/APIC routing + keyboard echo, virtio-blk block, HPET/MCFG/ECAM, and FADT/PM-timer slices are QEMU-verified; debug prompt QEMU-verified (reboot command path not manually exercised); USB/network and broader ACPI use remain.
 
 ### Phase 5 — Process and Thread Management
-**Status:** NOT STARTED
+**Status:** IN DEVELOPMENT (groundwork started 2026-12-12)
 
 Planned scope: processes/threads, context switching, scheduler, syscalls for process lifecycle, IPC basics, signals, resource accounting.
+
+Completed groundwork (host-built; QEMU verification pending):
+- [x] Kernel task/thread struct + fixed task table (`kernel/include/kernel/task.h`)
+- [x] Round-robin kernel scheduler (`kernel/core/sched.c`): init, create kernel thread, yield, sleep-ticks, timer-tick preemption hook
+- [x] Bootstrap task (current kernel/debug prompt context) registered as task 0
+- [x] Kernel thread stack allocation via kmalloc + initial context frame for `context_switch`
+- [x] PIT IRQ0 post-EOI scheduler hook (`sched_tick`) in ISR dispatch
+- [x] Demo kernel threads (A/B) to prove scheduling/preemption (QEMU verification pending)
+
+Pending:
+- [ ] QEMU runtime verification of scheduler/thread demo
+- [ ] Process model (PID/address space/resource table separation from kernel thread)
+- [ ] User-mode threads/processes (ring 3)
+- [ ] Syscalls for process lifecycle (fork/exec/exit/wait/yield/sleep)
+- [ ] IPC basics, signals, resource accounting
+- [ ] Scheduler hardening (idle task, priorities, SMP readiness)
+
+Acceptance criteria (phase target): not met (groundwork only).
 
 ### Phase 6 — Filesystem and Storage
 **Status:** NOT STARTED

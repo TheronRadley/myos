@@ -552,3 +552,26 @@ Observed:
 ### Status
 - Kernel debug prompt is **QEMU-verified (partial)**.
 - Not manually exercised in this run: `pci`/`lspci`, `lsdev`, `ticks` (explicit command), `reboot` (ACPI reset path), `halt` command (ESC halt was used previously).
+
+## 2026-12-12 — Phase 5 scheduler/kernel-thread groundwork (host-tested)
+
+### Goal
+- Start Phase 5 with the smallest real scheduler slice: kernel threads + round-robin switching + timer-driven preemption.
+
+### Implemented
+- **Task/scheduler primitives** (`kernel/include/kernel/task.h`, `kernel/include/kernel/sched.h`, `kernel/core/sched.c`):
+  - Fixed task table (kernel threads only), bootstrap task (task 0) representing the running kernel/debug-prompt context.
+  - `sched_create_kernel_thread()` allocates a 16KiB kernel stack via `kmalloc` and builds an initial context frame compatible with `context_switch`.
+  - Cooperative `sched_yield()` / `sched_sleep_ticks()`; zombie cleanup on later schedule passes.
+  - `sched_tick()` wakes sleepers and preempts on a fixed timeslice (10 ticks / 100ms).
+- **IRQ hook** (`kernel/arch/x86_64/isr.c`): calls `sched_tick()` after IRQ0 handler + EOI (so preemption does not skip EOI).
+- **Boot demo** (`kernel/arch/x86_64/boot.c`): initializes scheduler after Phase 4 and creates two demo kernel threads (`demo-a`, `demo-b`) that print periodic messages then exit; bootstrap task continues into the `myos>` debug prompt.
+
+### Verification
+- `make clean && make -j4` PASS.
+- `make test` PASS (existing host tests + image builder).
+
+### Notes / risks / pending
+- QEMU runtime verification pending (risk: context-switch/stack-layout bugs, interrupt/preemption races).
+- No process/address-space model, no user-mode threads, no syscall lifecycle APIs, no IPC/signals/resource accounting.
+- Scheduler is single-core, no idle-task abstraction, no priorities, no locking beyond simple cli/sti discipline.

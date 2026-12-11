@@ -93,6 +93,7 @@ KERNEL_C_SRCS := \
 	kernel/mm/heap.c \
 	kernel/core/device.c \
 	kernel/core/block.c \
+	kernel/core/sched.c \
 	kernel/lib/string.c \
 	kernel/lib/printf.c
 

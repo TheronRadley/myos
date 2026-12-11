@@ -39,6 +39,7 @@
 #include <kernel/device.h>
 #include <kernel/block.h>
 #include <kernel/virtio_blk.h>
+#include <kernel/sched.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -862,6 +863,24 @@ static void run_debug_command(const char *cmd) {
     }
 }
 
+static void demo_thread_a(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 5; i++) {
+        kprintf("[task A] hello %d (tick=%lu)\n", i, (unsigned long)pit_ticks());
+        sched_sleep_ticks(100);
+    }
+    kprintf("[task A] done\n");
+}
+
+static void demo_thread_b(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 5; i++) {
+        kprintf("[task B] hello %d (tick=%lu)\n", i, (unsigned long)pit_ticks());
+        sched_sleep_ticks(150);
+    }
+    kprintf("[task B] done\n");
+}
+
 static void kernel_debug_prompt(void) {
     char line[128];
     size_t len = 0;
@@ -946,6 +965,12 @@ void kmain(void) {
 
     /* Phase 4: hardware/driver foundations + self-tests. */
     phase4_init();
+
+    /* Phase 5 groundwork: minimal scheduler + kernel threads demo. */
+    sched_init();
+    sched_create_kernel_thread("demo-a", demo_thread_a, NULL);
+    sched_create_kernel_thread("demo-b", demo_thread_b, NULL);
+    kprintf("[sched] kernel threads created (demo-a/demo-b)\n");
 
     /* Minimal interactive debug prompt (kernel-mode; not Phase 8 shell). */
     kernel_debug_prompt();

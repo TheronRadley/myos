@@ -7,6 +7,7 @@
 #include <kernel/pic.h>
 #include <kernel/apic.h>
 #include <kernel/io.h>
+#include <kernel/sched.h>
 
 #define IRQ_BASE 32
 #define IRQ_COUNT 16
@@ -118,6 +119,10 @@ void isr_dispatch(struct interrupt_frame *frame) {
             lapic_eoi();
         } else {
             pic_send_eoi(irq);
+        }
+        /* Timer tick: run scheduler after EOI so preemption is safe. */
+        if (irq == 0) {
+            sched_tick();
         }
         return;
     }

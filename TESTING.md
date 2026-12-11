@@ -156,6 +156,7 @@ Future additions:
 | QEMU HPET/MCFG/ECAM boot evidence | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive with virtio-blk disk, 2026-12-11; HPET counter advancing, ECAM enabled, PCI/virtio-blk/phase4 markers still ok; not reproducible in sandbox) |
 | QEMU FADT/PM-timer boot evidence | integration | PASS (user-run QEMU OVMF smoke + BIOS/SeaBIOS interactive with virtio-blk disk, 2026-12-11; FADT parsed, PM timer counter advancing, block/phase4 markers still ok; not reproducible in sandbox) |
 | QEMU kernel debug prompt / ACPI reset | integration (manual) | PARTIAL PASS (user-run QEMU BIOS/SeaBIOS, 2026-12-11: `help`, `clear`, `uptime`, `mem` observed working; `reboot`/`pci`/`lsdev`/`ticks` not manually exercised) |
+| QEMU scheduler/kernel-thread demo (Phase 5 groundwork) | integration (manual/smoke) | NOT RUN in sandbox (pending user QEMU verification; expect `[sched] initialized`, demo thread A/B interleaved messages, then `myos>` prompt still responsive) |
 
 ## Environment limitations (Phase 0 audit)
 
