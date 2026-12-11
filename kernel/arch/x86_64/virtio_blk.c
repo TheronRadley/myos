@@ -108,20 +108,20 @@ static inline uint64_t virt_to_phys(struct virtio_blk_dev *d, void *ptr) {
 
 static inline void mb(void) { __asm__ volatile ("" ::: "memory"); }
 
-static uint16_t virtq_avail_size(uint16_t qsz) {
-    return (uint16_t)(4 + 2 * qsz + 2);
+static uint32_t virtq_avail_size(uint16_t qsz) {
+    return (uint32_t)(4u + 2u * (uint32_t)qsz + 2u);
 }
 
-static uint16_t virtq_used_offset(uint16_t qsz) {
-    uint16_t off = (uint16_t)(16 * qsz + virtq_avail_size(qsz));
+static uint32_t virtq_used_offset(uint16_t qsz) {
+    uint32_t off = 16u * (uint32_t)qsz + virtq_avail_size(qsz);
     /* align to 4096 */
-    off = (uint16_t)((off + 4095u) & ~4095u);
+    off = (off + 4095u) & ~4095u;
     return off;
 }
 
 static uint32_t virtq_total_size(uint16_t qsz) {
     uint32_t used_off = virtq_used_offset(qsz);
-    uint32_t used_size = (uint32_t)(4 + 8 * qsz + 2);
+    uint32_t used_size = 4u + 8u * (uint32_t)qsz + 2u;
     return (used_off + used_size + 4095u) & ~4095u;
 }
 
@@ -144,8 +144,9 @@ static int virtio_blk_setup_queue(struct virtio_blk_dev *d) {
         kprintf("[virtio-blk] invalid queue size %u\n", (unsigned)qsz);
         return -1;
     }
-    if (qsz > 128) qsz = 128; /* clamp */
+    /* Legacy virtio: queue size is device-defined; use it as-is. */
     d->queue_size = qsz;
+    kprintf("[virtio-blk] queue size=%u\n", (unsigned)qsz);
 
     uint32_t total = virtq_total_size(qsz);
     uint32_t pages = (total + 4095u) / 4096u;
@@ -231,8 +232,9 @@ static int virtio_blk_rw(struct block_device *blk, uint64_t lba, uint32_t count,
     /* Poll for completion. */
     for (volatile uint32_t spin = 0; spin < 5000000u; spin++) {
         mb();
-        if (d->used->idx != d->last_used_idx) {
-            d->last_used_idx = d->used->idx;
+        uint16_t used_idx = *(volatile uint16_t *)&d->used->idx;
+        if (used_idx != d->last_used_idx) {
+            d->last_used_idx = used_idx;
             if (*d->req_status != VIRTIO_BLK_S_OK) {
                 kprintf("[virtio-blk] I/O error status=%u lba=%lu\n",
                         (unsigned)*d->req_status, (unsigned long)lba);
@@ -246,7 +248,9 @@ static int virtio_blk_rw(struct block_device *blk, uint64_t lba, uint32_t count,
         __asm__ volatile ("pause");
     }
 
-    kprintf("[virtio-blk] timeout lba=%lu\n", (unsigned long)lba);
+    kprintf("[virtio-blk] timeout lba=%lu used_idx=%u last=%u status=0x%x isr=0x%x\n",
+            (unsigned long)lba, (unsigned)d->used->idx, (unsigned)d->last_used_idx,
+            (unsigned)*d->req_status, (unsigned)inb((uint16_t)(d->io_base + VIRTIO_PCI_ISR)));
     return -1;
 }
 
