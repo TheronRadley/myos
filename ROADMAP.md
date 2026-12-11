@@ -230,9 +230,21 @@ Pending:
 - [ ] Persistence + fsck/recovery hooks
 
 ### Phase 7 — User Space, System Calls, and Libraries
-**Status:** NOT STARTED
+**Status:** IN DEVELOPMENT (groundwork started 2026-12-12)
 
 Planned scope: syscall ABI, ring 3 entry, ELF loader, init process, minimal libc/runtime, core process syscalls.
+
+Completed groundwork:
+- [x] Syscall ID/dispatch table groundwork (`kernel/core/syscall.c`, `kernel/include/kernel/syscall.h`) — kernel-side dispatch for basic IDs (no ring-3 entry)
+- [x] Minimal ELF64 parser/loader groundwork (`kernel/core/elf.c`, `kernel/include/kernel/elf.h`): validate ELF64 x86_64 headers, PT_LOAD segment copy/BSS zero-fill via map callback — host-tested
+
+Pending:
+- [ ] Ring 3 entry / user-mode GDT/TSS/SYSCALL wiring
+- [ ] SYSCALL/SYSRET (or int 0x80) entry path + user/kernel stack switching
+- [ ] Per-process user address space + ELF loading into user mappings
+- [ ] Stable syscall ABI + userland wrappers
+- [ ] init process / PID 1 bootstrap
+- [ ] Minimal libc/runtime
 
 ### Phase 8 — Terminal and Custom Shell
 **Status:** NOT STARTED

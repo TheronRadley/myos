@@ -1,4 +1,5 @@
 #include "harness.h"
+#include <kernel/printf.h>
 #include <kernel/fat32.h>
 #include <kernel/block.h>
 #include <stdlib.h>
@@ -6,7 +7,6 @@
 #include <stdio.h>
 
 /* Stubs */
-void kprintf(const char *fmt, ...);
 void kprintf(const char *fmt, ...) { (void)fmt; }
 
 static uint8_t *g_img = NULL;

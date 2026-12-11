@@ -33,6 +33,16 @@ Added:
 Known limitations / verification:
 - Host build + host tests pass (including `test_vfs`, `test_fat32`).
 - No QEMU runtime confirmation in this sandbox for boot-time ramfs/`ls`/FAT32 runtime path.
+
+### Phase 7 - ELF/syscall ABI groundwork (2026-12-12, code/tests only)
+
+Added:
+- ELF64 parser/loader groundwork (`kernel/include/kernel/elf.h`, `kernel/core/elf.c`): validate ELF64 LE x86_64 ET_EXEC/ET_DYN, locate program headers, load PT_LOAD segments with BSS zero-fill and map callback.
+- Host-side ELF test (`tests/host/test_elf.c`) covering validation, bad-magic rejection, payload load, and BSS zero-fill.
+
+Known limitations / verification:
+- Host build + host tests pass (including `test_elf`).
+- No ring-3/userland execution path yet; ELF loader is groundwork only.
 - Host build + host tests pass (`make clean && make -j4 && make test`) in this environment.
 - No QEMU/OVMF available here; the console interleaving fix and new scheduler/process groundwork are **not QEMU-verified** in this session.
 

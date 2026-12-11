@@ -154,3 +154,9 @@ Minimal in-memory ramfs/VFS groundwork exists (`kernel/core/vfs.c`, `kernel/incl
 Host-side logic is covered by `tests/host/test_vfs.c` (passes in this environment). QEMU runtime confirmation for the boot-time `ls`/ramfs path is still pending (no QEMU/OVMF in sandbox). No mount table, no real disk-backed filesystem, no initramfs loader, no permissions model yet.
 
 FAT32 read-only groundwork also exists (`kernel/core/fat32.c`, `kernel/include/kernel/fat32.h`): BPB mount, FAT chain traversal, root directory iteration, path lookup, file read (8.3 names only, read-only, no LFN/FAT12/FAT16/write). Host-tested by `tests/host/test_fat32.c` against an in-memory FAT32 image. Not yet wired into boot/VFS mount table.
+
+## Phase 7 groundwork (ELF/syscall ABI, code-tested)
+
+- Syscall ID/dispatch table groundwork exists (`kernel/core/syscall.c`, `kernel/include/kernel/syscall.h`); no ring-3 entry wired yet.
+- ELF64 loader groundwork exists (`kernel/core/elf.c`, `kernel/include/kernel/elf.h`): validates ELF64 LE x86_64 headers, iterates PT_LOAD segments, copies file bytes and zero-fills BSS via an optional map callback. Host-tested (`tests/host/test_elf.c`).
+- Not yet implemented: ring-3 entry, per-process user address-space loading, SYSCALL/SYSRET entry path, stable user ABI, init process, libc/runtime.
