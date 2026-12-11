@@ -28,6 +28,12 @@
 #include <kernel/ioapic.h>
 #include <kernel/percpu.h>
 #include <kernel/printf.h>
+#include <kernel/pmm.h>
+#include <kernel/vmm.h>
+#include <kernel/heap.h>
+
+extern char __kernel_start[];
+extern char __kernel_end[];
 
 /* -------------------------------------------------------------------------- */
 /* Limine protocol requests (v8 API style)                                    */
@@ -375,6 +381,149 @@ static void phase2_init(void) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Phase 3 init                                                               */
+/* -------------------------------------------------------------------------- */
+
+static int phase3_selftest(void) {
+    int ok = 1;
+
+    /* PMM self-test: allocate and free frames. */
+    uint64_t free_before = pmm_free_frame_count();
+    uint64_t a = pmm_alloc_frame();
+    uint64_t b = pmm_alloc_frame();
+    uint64_t c = pmm_alloc_frame();
+    if (a == 0 || b == 0 || c == 0) {
+        kprintf("[selftest] PMM alloc failed (a=0x%lx b=0x%lx c=0x%lx)\n", a, b, c);
+        ok = 0;
+    }
+    if ((a & 0xFFF) || (b & 0xFFF) || (c & 0xFFF)) {
+        kprintf("[selftest] PMM alignment failed\n");
+        ok = 0;
+    }
+    if (a == b || b == c || a == c) {
+        kprintf("[selftest] PMM returned duplicate frames\n");
+        ok = 0;
+    }
+    /* Write/read through HHDM to confirm frames are usable RAM. */
+    volatile uint64_t *pa = (volatile uint64_t *)(uintptr_t)(g_boot_info.hhdm_offset + a);
+    volatile uint64_t *pb = (volatile uint64_t *)(uintptr_t)(g_boot_info.hhdm_offset + b);
+    *pa = 0x1122334455667788ULL;
+    *pb = 0x8877665544332211ULL;
+    if (*pa != 0x1122334455667788ULL || *pb != 0x8877665544332211ULL) {
+        kprintf("[selftest] PMM frame R/W failed\n");
+        ok = 0;
+    }
+    pmm_free_frame(a);
+    pmm_free_frame(b);
+    pmm_free_frame(c);
+    uint64_t free_after = pmm_free_frame_count();
+    if (free_after != free_before) {
+        kprintf("[selftest] PMM leak: free_before=%lu free_after=%lu\n",
+                (unsigned long)free_before, (unsigned long)free_after);
+        ok = 0;
+    }
+    kprintf("[selftest] PMM alloc/free ok (3 frames)\n");
+
+    /* VMM self-test: map a page, access it, unmap. */
+    uint64_t frame = pmm_alloc_frame();
+    if (frame == 0) {
+        kprintf("[selftest] VMM test: no frame\n");
+        return 0;
+    }
+    uint64_t test_va = 0xFFFFA00000001000ULL;
+    int mr = vmm_map_page(test_va, frame, PTE_WRITABLE);
+    if (mr != 0) {
+        kprintf("[selftest] vmm_map_page failed (%d)\n", mr);
+        pmm_free_frame(frame);
+        return 0;
+    }
+    volatile uint32_t *p = (volatile uint32_t *)(uintptr_t)test_va;
+    p[0] = 0xDEADBEEF;
+    p[1] = 0xCAFEBABE;
+    if (p[0] != 0xDEADBEEF || p[1] != 0xCAFEBABE) {
+        kprintf("[selftest] VMM mapped page R/W failed\n");
+        ok = 0;
+    } else {
+        kprintf("[selftest] VMM map/write/read ok (va=0x%lx -> pa=0x%lx)\n", test_va, frame);
+    }
+    vmm_unmap_page(test_va);
+    pmm_free_frame(frame);
+
+    /* Heap self-test: kmalloc/kfree/kzalloc. */
+    char *s1 = (char *)kmalloc(64);
+    char *s2 = (char *)kmalloc(128);
+    uint8_t *z = (uint8_t *)kzalloc(64);
+    if (!s1 || !s2 || !z) {
+        kprintf("[selftest] kmalloc/kzalloc returned NULL\n");
+        ok = 0;
+    } else {
+        for (int i = 0; i < 63; i++) s1[i] = (char)('A' + (i % 26));
+        s1[63] = '\0';
+        for (int i = 0; i < 127; i++) s2[i] = (char)('a' + (i % 26));
+        s2[127] = '\0';
+        int zero_ok = 1;
+        for (int i = 0; i < 64; i++) { if (z[i] != 0) { zero_ok = 0; break; } }
+        if (!zero_ok) {
+            kprintf("[selftest] kzalloc memory not zeroed\n");
+            ok = 0;
+        }
+        if (s1[0] != 'A' || s1[25] != 'Z' || s1[26] != 'A') {
+            kprintf("[selftest] kmalloc buffer corrupted\n");
+            ok = 0;
+        }
+        kprintf("[selftest] kmalloc/kzalloc ok\n");
+    }
+    kfree(s1);
+    kfree(s2);
+    kfree(z);
+
+    /* Allocate a larger block to exercise growth/fit. */
+    void *big = kmalloc(8192);
+    if (!big) {
+        kprintf("[selftest] kmalloc(8192) failed\n");
+        ok = 0;
+    } else {
+        k_memset(big, 0x5A, 8192);
+        uint8_t *bb = (uint8_t *)big;
+        if (bb[0] != 0x5A || bb[8191] != 0x5A) {
+            kprintf("[selftest] large kmalloc buffer corrupted\n");
+            ok = 0;
+        }
+        kfree(big);
+        kprintf("[selftest] large kmalloc ok\n");
+    }
+
+    return ok;
+}
+
+static void phase3_init(void) {
+    kprintf("\n[phase3] initializing memory management...\n");
+
+    pmm_init(&g_boot_info,
+             g_boot_info.kernel_phys_base,
+             g_boot_info.kernel_phys_base + (uint64_t)(__kernel_end - __kernel_start));
+    vmm_init(&g_boot_info);
+    heap_init(0xFFFF900000000000ULL, 2 * 1024 * 1024, 16 * 1024 * 1024);
+
+    int ok = phase3_selftest();
+
+    kprintf("[pmm] total=%lu MiB free=%lu MiB used=%lu MiB\n",
+            (unsigned long)(pmm_total_memory() / (1024ULL * 1024ULL)),
+            (unsigned long)(pmm_free_memory() / (1024ULL * 1024ULL)),
+            (unsigned long)((pmm_total_memory() - pmm_free_memory()) / (1024ULL * 1024ULL)));
+    kprintf("[heap] total=%lu bytes free=%lu bytes used=%lu bytes\n",
+            (unsigned long)heap_total_bytes(),
+            (unsigned long)heap_free_bytes(),
+            (unsigned long)heap_used_bytes());
+
+    if (ok) {
+        kprintf("MYOS: phase3 ok\n");
+    } else {
+        kprintf("MYOS: phase3 FAIL (self-test failure)\n");
+    }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Kernel main                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -402,6 +551,10 @@ void kmain(void) {
     /* Phase 2: CPU/interrupt subsystem initialization + self-tests. */
     phase2_init();
 
+    /* Phase 3: memory management (PMM/VMM/heap) + self-tests. */
+    phase3_init();
+
     early_puts("Halting (scheduler not implemented yet).\n");
     hcf();
 }
+

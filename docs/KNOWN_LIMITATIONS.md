@@ -10,8 +10,10 @@ This document records important limitations honestly. It is updated as the proje
 
 ## Kernel limitations (current)
 
-- Kernel reaches Phase 2 baseline (GDT/TSS, IDT, ISR/IRQ dispatch, PIC, PIT, CPU feature detection, APIC/IOAPIC groundwork, breakpoint/timer self-tests). Phase 2 baseline is QEMU-verified (user-provided serial log); this sandbox still cannot run QEMU itself.
-- No paging/PMM/VMM/heap (uses Limine-provided paging; no MMIO mapping policy yet).
+- Kernel reaches Phase 3 baseline (Phase 2 CPU/interrupts + PMM/VMM/heap/self-tests). Phase 1/2 are QEMU-verified (user-provided serial logs); Phase 3 is **not yet QEMU-verified in this sandbox**.
+- PMM is a bitmap allocator capped at 4 GiB managed physical range; it uses only Limine USABLE entries and leaves bootloader-reclaimable memory reserved.
+- VMM builds its own PML4 and maps the kernel image + HHDM for the first 4 GiB (2 MiB pages). It is a minimal baseline (no W^X enforcement, no guard pages, no user address-space management, no demand paging).
+- Heap is a simple first-fit/coalescing kmalloc/kfree backed by PMM+VMM; no per-CPU allocator, no slab allocator, no OOM recovery policy beyond NULL/log.
 - No scheduler/processes.
 - No syscall interface.
 - No user mode.

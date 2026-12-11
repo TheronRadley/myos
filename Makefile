@@ -81,6 +81,9 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/apic.c \
 	kernel/arch/x86_64/ioapic.c \
 	kernel/arch/x86_64/percpu.c \
+	kernel/arch/x86_64/vmm.c \
+	kernel/mm/pmm.c \
+	kernel/mm/heap.c \
 	kernel/lib/string.c \
 	kernel/lib/printf.c
 
@@ -97,7 +100,8 @@ HOST_TEST_SRCS := \
 	tests/host/test_harness.c \
 	tests/host/test_string.c \
 	tests/host/test_console.c \
-	tests/host/test_printf.c
+	tests/host/test_printf.c \
+	tests/host/test_pmm.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -166,6 +170,10 @@ $(TEST_BUILD_DIR)/test_console: tests/host/test_console.c kernel/arch/x86_64/con
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_printf: tests/host/test_printf.c kernel/lib/printf.c kernel/lib/string.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_pmm: tests/host/test_pmm.c kernel/mm/pmm.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
