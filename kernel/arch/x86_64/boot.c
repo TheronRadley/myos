@@ -794,7 +794,7 @@ static void phase4_init(void) {
 }
 
 static void cmd_help(void) {
-    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci ps tasks ls reboot halt\n");
+    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci ps tasks ls cat echo mkdir touch reboot halt\n");
 }
 
 static void cmd_meminfo(void) {
@@ -825,6 +825,64 @@ static void cmd_lspci(void) {
     }
 }
 
+static void cmd_ls(const char *path) {
+    if (!path || path[0] == '\0') {
+        vfs_dump();
+        return;
+    }
+    vfs_node_t *n = vfs_lookup(path);
+    if (!n) {
+        kprintf("ls: not found: %s\n", path);
+        return;
+    }
+    if (n->type == VFS_NODE_FILE) {
+        kprintf("%s (%lu bytes)\n", path, (unsigned long)n->size);
+        return;
+    }
+    vfs_dirent_t e;
+    for (size_t i = 0; ; i++) {
+        if (vfs_readdir(n, i, &e) != 0) break;
+        kprintf("%s%s\n", e.name, (e.type == VFS_NODE_DIR) ? "/" : "");
+    }
+}
+
+static void cmd_cat(const char *path) {
+    if (!path || path[0] == '\0') {
+        kprintf("cat: missing path\n");
+        return;
+    }
+    vfs_node_t *n = vfs_lookup(path);
+    if (!n) { kprintf("cat: not found: %s\n", path); return; }
+    if (n->type != VFS_NODE_FILE) { kprintf("cat: not a file: %s\n", path); return; }
+    char buf[128];
+    size_t off = 0;
+    char last = '\n';
+    while (off < n->size) {
+        size_t nr = 0;
+        size_t want = n->size - off;
+        if (want > sizeof(buf)) want = sizeof(buf);
+        if (vfs_read(n, off, buf, want, &nr) != 0 || nr == 0) break;
+        for (size_t i = 0; i < nr; i++) {
+            kprintf("%c", buf[i]);
+            last = buf[i];
+        }
+        off += nr;
+    }
+    if (n->size == 0 || last != '\n') {
+        kprintf("\n");
+    }
+}
+
+static void cmd_mkdir(const char *path) {
+    if (!path || path[0] == '\0') { kprintf("mkdir: missing path\n"); return; }
+    if (!vfs_mkdir(path)) kprintf("mkdir: failed: %s\n", path);
+}
+
+static void cmd_touch(const char *path) {
+    if (!path || path[0] == '\0') { kprintf("touch: missing path\n"); return; }
+    if (!vfs_create(path)) kprintf("touch: failed: %s\n", path);
+}
+
 static int streq(const char *a, const char *b) {
     if (!a || !b) return 0;
     while (*a && *b) {
@@ -834,8 +892,25 @@ static int streq(const char *a, const char *b) {
     return *a == *b;
 }
 
-static void run_debug_command(const char *cmd) {
-    if (!cmd || cmd[0] == '\0') return;
+static void run_debug_command(char *line) {
+    if (!line) return;
+    /* skip leading spaces */
+    while (*line == ' ') line++;
+    if (line[0] == '\0') return;
+
+    /* split command and arg */
+    char *cmd = line;
+    char *arg = NULL;
+    for (char *p = line; *p; p++) {
+        if (*p == ' ') {
+            *p = '\0';
+            arg = p + 1;
+            while (*arg == ' ') arg++;
+            if (*arg == '\0') arg = NULL;
+            break;
+        }
+    }
+
     if (streq(cmd, "help")) {
         cmd_help();
     } else if (streq(cmd, "clear")) {
@@ -860,7 +935,16 @@ static void run_debug_command(const char *cmd) {
     } else if (streq(cmd, "tasks")) {
         sched_dump();
     } else if (streq(cmd, "ls")) {
-        vfs_dump();
+        cmd_ls(arg);
+    } else if (streq(cmd, "cat")) {
+        cmd_cat(arg);
+    } else if (streq(cmd, "echo")) {
+        if (arg) kprintf("%s\n", arg);
+        else kprintf("\n");
+    } else if (streq(cmd, "mkdir")) {
+        cmd_mkdir(arg);
+    } else if (streq(cmd, "touch")) {
+        cmd_touch(arg);
     } else if (streq(cmd, "reboot")) {
         kprintf("Rebooting...\n");
         acpi_reset(g_have_fadt ? &g_fadt_info : NULL);
