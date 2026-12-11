@@ -439,3 +439,34 @@ Key serial evidence (user-provided):
 ### Status
 - Block-device interface + virtio-blk legacy PCI read path is **QEMU-verified**.
 - Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI table use beyond MADT.
+
+## 2026-12-12 — Phase 4 ACPI HPET/MCFG parsing + ECAM/HPET probe (host-tested)
+
+### Goal
+- Continue Phase 4 by implementing the next concrete ACPI/driver-foundation items from ROADMAP: broader ACPI table parsing/use beyond MADT (HPET/MCFG).
+
+### Implemented
+- **HPET ACPI parsing** (`kernel/include/kernel/acpi.h`, `kernel/arch/x86_64/acpi.c`):
+  - `acpi_parse_hpet()` / `acpi_parse_hpet_table()` parse the HPET table (base GAS address, comparator count, 64-bit counter capability, legacy-replacement flag, PCI vendor ID, minimum tick).
+  - Rejects bad signature/size and unsupported non-memory address spaces.
+- **MCFG ACPI parsing**:
+  - `acpi_parse_mcfg()` / `acpi_parse_mcfg_table()` parse ECAM/MMCONFIG configuration entries (base, segment, start/end bus).
+- **PCI ECAM/MMCONFIG config access** (`kernel/include/kernel/pci.h`, `kernel/arch/x86_64/pci.c`):
+  - `pci_ecam_configure()` enables MMIO config-space reads/writes for buses in the configured window.
+  - Falls back to legacy 0xCF8/0xCFC port I/O when ECAM is not configured or bus is out of range.
+  - Defensive range check: ECAM window must fit in the HHDM-mapped first 4GiB.
+- **Boot integration** (`kernel/arch/x86_64/boot.c`):
+  - Parses/logs HPET and MCFG after ACPI init.
+  - Configures PCI ECAM from the first usable MCFG segment-0 bus-0 window before PCI enumeration.
+  - Performs a read-only HPET main-counter MMIO probe (enable-if-needed, read counter twice, restore config) and prints `[selftest] HPET: counter read ok` when advancing.
+  - Registers `hpet` / `pcie-ecam` in the device registry when discovered.
+- **Host test**: `tests/host/test_acpi_tables.c` (HPET/MCFG parser happy-path + reject cases).
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (includes `test_acpi_tables`: 7 cases, 27 assertions, 0 failures).
+
+### Notes / pending
+- QEMU runtime verification pending (expect HPET/MCFG logs and ECAM-enabled PCI enumeration on QEMU q35/OVMF/SeaBIOS).
+- HPET is probed read-only; HPET timer programming/IRQ routing not implemented.
+- USB/network architecture and broader ACPI table use remain pending.

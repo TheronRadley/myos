@@ -87,4 +87,50 @@ int  acpi_parse_madt(struct madt_info *out);
 /* Resolve ISA IRQ to GSI and flags using MADT overrides (identity if none). */
 uint32_t madt_irq_to_gsi(const struct madt_info *madt, uint8_t irq, uint16_t *out_flags);
 
+/* -------------------------------------------------------------------------- */
+/* HPET (High Precision Event Timer)                                          */
+/* -------------------------------------------------------------------------- */
+
+struct acpi_hpet_info {
+    uint8_t hardware_rev_id;
+    uint8_t comparator_count;
+    uint8_t counter_size_64;
+    uint8_t legacy_replacement;
+    uint16_t pci_vendor_id;
+    uint64_t base_address;      /* MMIO base (physical) */
+    uint8_t hpet_number;
+    uint16_t minimum_tick;      /* femtoseconds / tick in periodic mode (min) */
+    uint8_t page_protection;
+    uint8_t valid;
+};
+
+/* Parse an HPET ACPI table. Returns 0 on success. */
+int acpi_parse_hpet(const struct acpi_sdt_header *hpet, struct acpi_hpet_info *out);
+/* Convenience: find HPET table via ACPI and parse it. */
+int acpi_parse_hpet_table(struct acpi_hpet_info *out);
+
+/* -------------------------------------------------------------------------- */
+/* MCFG (PCI Express MMCONFIG)                                                */
+/* -------------------------------------------------------------------------- */
+
+#define ACPI_MCFG_MAX_ENTRIES 4
+
+struct acpi_mcfg_entry {
+    uint64_t base_address;  /* ECAM base (physical) */
+    uint16_t segment;
+    uint8_t start_bus;
+    uint8_t end_bus;
+    uint8_t valid;
+};
+
+struct acpi_mcfg_info {
+    size_t entry_count;
+    struct acpi_mcfg_entry entries[ACPI_MCFG_MAX_ENTRIES];
+};
+
+/* Parse an MCFG ACPI table. Returns 0 on success. */
+int acpi_parse_mcfg(const struct acpi_sdt_header *mcfg, struct acpi_mcfg_info *out);
+/* Convenience: find MCFG table via ACPI and parse it. */
+int acpi_parse_mcfg_table(struct acpi_mcfg_info *out);
+
 #endif /* MYOS_KERNEL_ACPI_H */

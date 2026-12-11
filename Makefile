@@ -114,6 +114,7 @@ HOST_TEST_SRCS := \
 	tests/host/test_vga_text.c \
 	tests/host/test_device.c \
 	tests/host/test_madt.c \
+	tests/host/test_acpi_tables.c \
 	tests/host/test_block.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
@@ -199,6 +200,10 @@ $(TEST_BUILD_DIR)/test_device: tests/host/test_device.c kernel/core/device.c ker
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_madt: tests/host/test_madt.c kernel/arch/x86_64/acpi.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_acpi_tables: tests/host/test_acpi_tables.c kernel/arch/x86_64/acpi.c kernel/lib/string.c kernel/lib/printf.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 

@@ -13,6 +13,42 @@
 static struct pci_device g_devices[PCI_MAX_DEVICES];
 static size_t g_device_count = 0;
 
+static int g_ecam_active = 0;
+static uint64_t g_ecam_base_phys = 0;
+static uint64_t g_ecam_base_virt = 0;
+static uint8_t g_ecam_start_bus = 0;
+static uint8_t g_ecam_end_bus = 0;
+
+void pci_ecam_configure(uint64_t base_phys, uint8_t start_bus, uint8_t end_bus, uint64_t hhdm_offset) {
+    g_ecam_active = 0;
+    g_ecam_base_phys = base_phys;
+    g_ecam_base_virt = 0;
+    g_ecam_start_bus = start_bus;
+    g_ecam_end_bus = end_bus;
+
+    if (end_bus < start_bus) {
+        kprintf("[pci] ECAM ignored (invalid bus range %u-%u)\n",
+                (unsigned)start_bus, (unsigned)end_bus);
+        return;
+    }
+    /* Require ECAM window to fit in HHDM-mapped first 4GiB for now. */
+    uint64_t buses = (uint64_t)end_bus - (uint64_t)start_bus + 1;
+    uint64_t size = buses << 20; /* 1 MiB per bus */
+    uint64_t end_phys = base_phys + size;
+    if (end_phys < base_phys || end_phys > 0x100000000ULL) {
+        kprintf("[pci] ECAM ignored (window 0x%lx..0x%lx outside 4GiB HHDM)\n",
+                (unsigned long)base_phys, (unsigned long)end_phys);
+        return;
+    }
+
+    g_ecam_base_virt = hhdm_offset + base_phys;
+    g_ecam_active = 1;
+    kprintf("[pci] ECAM enabled base=0x%lx buses=%u-%u\n",
+            (unsigned long)base_phys, (unsigned)start_bus, (unsigned)end_bus);
+}
+
+int pci_ecam_active(void) { return g_ecam_active; }
+
 static inline uint32_t pci_addr(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
     return (uint32_t)((1U << 31) |
                       ((uint32_t)bus << 16) |
@@ -21,7 +57,22 @@ static inline uint32_t pci_addr(uint8_t bus, uint8_t slot, uint8_t func, uint8_t
                       ((uint32_t)offset & 0xFC));
 }
 
+static inline volatile uint32_t *pci_ecam_ptr(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
+    uint64_t off = ((uint64_t)(bus - g_ecam_start_bus) << 20) |
+                   ((uint64_t)slot << 15) |
+                   ((uint64_t)func << 12) |
+                   ((uint64_t)offset & ~3ULL);
+    return (volatile uint32_t *)(uintptr_t)(g_ecam_base_virt + off);
+}
+
+static inline int pci_ecam_can_access(uint8_t bus) {
+    return g_ecam_active && bus >= g_ecam_start_bus && bus <= g_ecam_end_bus;
+}
+
 uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
+    if (pci_ecam_can_access(bus)) {
+        return *pci_ecam_ptr(bus, slot, func, offset);
+    }
     outl(PCI_CONFIG_ADDRESS, pci_addr(bus, slot, func, offset));
     return inl(PCI_CONFIG_DATA);
 }
@@ -37,6 +88,10 @@ uint8_t pci_config_read8(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset
 }
 
 void pci_config_write32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t value) {
+    if (pci_ecam_can_access(bus)) {
+        *pci_ecam_ptr(bus, slot, func, offset) = value;
+        return;
+    }
     outl(PCI_CONFIG_ADDRESS, pci_addr(bus, slot, func, offset));
     outl(PCI_CONFIG_DATA, value);
 }
@@ -112,6 +167,12 @@ static void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
 void pci_init(void) {
     g_device_count = 0;
     k_memset(g_devices, 0, sizeof(g_devices));
+
+    if (g_ecam_active) {
+        kprintf("[pci] using ECAM/MMCONFIG config access\n");
+    } else {
+        kprintf("[pci] using legacy port I/O config access\n");
+    }
 
     uint8_t header = pci_config_read8(0, 0, 0, 0x0E);
     if ((header & 0x80) == 0) {

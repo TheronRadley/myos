@@ -272,3 +272,132 @@ uint32_t madt_irq_to_gsi(const struct madt_info *madt, uint8_t irq, uint16_t *ou
     }
     return irq;
 }
+
+/* -------------------------------------------------------------------------- */
+/* HPET parsing                                                               */
+/* -------------------------------------------------------------------------- */
+
+int acpi_parse_hpet(const struct acpi_sdt_header *hpet, struct acpi_hpet_info *out) {
+    if (!hpet || !out) return -1;
+    k_memset(out, 0, sizeof(*out));
+
+    if (k_memcmp(hpet->signature, "HPET", 4) != 0) {
+        kprintf("[acpi] HPET signature mismatch\n");
+        return -1;
+    }
+    /* HPET table is 56 bytes minimum (header + 20 bytes body) */
+    if (hpet->length < sizeof(struct acpi_sdt_header) + 20) {
+        kprintf("[acpi] HPET table too small (%u)\n", (unsigned)hpet->length);
+        return -1;
+    }
+
+    const uint8_t *base = (const uint8_t *)hpet;
+    uint32_t event_timer_block_id;
+    k_memcpy(&event_timer_block_id, base + 36, sizeof(event_timer_block_id));
+
+    out->hardware_rev_id = (uint8_t)(event_timer_block_id & 0xFFu);
+    out->comparator_count = (uint8_t)((event_timer_block_id >> 8) & 0x1Fu);
+    out->counter_size_64 = (uint8_t)((event_timer_block_id >> 13) & 1u);
+    out->legacy_replacement = (uint8_t)((event_timer_block_id >> 15) & 1u);
+    out->pci_vendor_id = (uint16_t)((event_timer_block_id >> 16) & 0xFFFFu);
+
+    /* Base address GAS at offset 40 (12 bytes): space(1) bit_width(1) bit_off(1) access(1) addr(8) */
+    uint8_t address_space_id = base[40];
+    /* uint8_t bit_width = base[41]; */
+    /* uint8_t bit_offset = base[42]; */
+    /* uint8_t access_size = base[43]; */
+    uint64_t base_address = 0;
+    k_memcpy(&base_address, base + 44, sizeof(base_address));
+
+    if (address_space_id != 0) {
+        kprintf("[acpi] HPET unsupported address space %u\n", (unsigned)address_space_id);
+        return -1;
+    }
+    out->base_address = base_address;
+
+    out->hpet_number = base[52];
+    k_memcpy(&out->minimum_tick, base + 53, sizeof(out->minimum_tick));
+    out->page_protection = base[55];
+    out->valid = 1;
+
+    kprintf("[acpi] HPET: base=0x%lx rev=%u comparators=%u %s legacy=%u vendor=0x%04x min_tick=%u\n",
+            (unsigned long)out->base_address,
+            (unsigned)out->hardware_rev_id,
+            (unsigned)out->comparator_count,
+            out->counter_size_64 ? "64-bit" : "32-bit",
+            (unsigned)out->legacy_replacement,
+            (unsigned)out->pci_vendor_id,
+            (unsigned)out->minimum_tick);
+    return 0;
+}
+
+int acpi_parse_hpet_table(struct acpi_hpet_info *out) {
+    if (!out) return -1;
+    k_memset(out, 0, sizeof(*out));
+    if (!g_available) return -1;
+    const struct acpi_sdt_header *hpet = acpi_find("HPET");
+    if (!hpet) {
+        kprintf("[acpi] HPET table not found\n");
+        return -1;
+    }
+    return acpi_parse_hpet(hpet, out);
+}
+
+/* -------------------------------------------------------------------------- */
+/* MCFG parsing                                                               */
+/* -------------------------------------------------------------------------- */
+
+int acpi_parse_mcfg(const struct acpi_sdt_header *mcfg, struct acpi_mcfg_info *out) {
+    if (!mcfg || !out) return -1;
+    k_memset(out, 0, sizeof(*out));
+
+    if (k_memcmp(mcfg->signature, "MCFG", 4) != 0) {
+        kprintf("[acpi] MCFG signature mismatch\n");
+        return -1;
+    }
+    /* Header + 8 reserved bytes */
+    if (mcfg->length < sizeof(struct acpi_sdt_header) + 8) {
+        kprintf("[acpi] MCFG table too small (%u)\n", (unsigned)mcfg->length);
+        return -1;
+    }
+
+    const uint8_t *base = (const uint8_t *)mcfg;
+    size_t off = sizeof(struct acpi_sdt_header) + 8;
+    while (off + 16 <= mcfg->length && out->entry_count < ACPI_MCFG_MAX_ENTRIES) {
+        struct acpi_mcfg_entry *e = &out->entries[out->entry_count];
+        k_memcpy(&e->base_address, base + off + 0, 8);
+        k_memcpy(&e->segment,      base + off + 8, 2);
+        e->start_bus = base[off + 10];
+        e->end_bus   = base[off + 11];
+        /* bytes 12..15 reserved */
+        e->valid = 1;
+        out->entry_count++;
+        off += 16;
+    }
+
+    if (out->entry_count == 0) {
+        kprintf("[acpi] MCFG has no configuration entries\n");
+        return -1;
+    }
+
+    kprintf("[acpi] MCFG: %lu entry(ies)\n", (unsigned long)out->entry_count);
+    for (size_t i = 0; i < out->entry_count; i++) {
+        const struct acpi_mcfg_entry *e = &out->entries[i];
+        kprintf("[acpi]  ecam seg=%u bus=%u-%u base=0x%lx\n",
+                (unsigned)e->segment, (unsigned)e->start_bus, (unsigned)e->end_bus,
+                (unsigned long)e->base_address);
+    }
+    return 0;
+}
+
+int acpi_parse_mcfg_table(struct acpi_mcfg_info *out) {
+    if (!out) return -1;
+    k_memset(out, 0, sizeof(*out));
+    if (!g_available) return -1;
+    const struct acpi_sdt_header *mcfg = acpi_find("MCFG");
+    if (!mcfg) {
+        kprintf("[acpi] MCFG table not found\n");
+        return -1;
+    }
+    return acpi_parse_mcfg(mcfg, out);
+}

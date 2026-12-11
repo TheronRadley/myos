@@ -549,6 +549,56 @@ static void phase3_init(void) {
 /* Phase 4 init                                                               */
 /* -------------------------------------------------------------------------- */
 
+static void hpet_probe_counter(const struct acpi_hpet_info *hpet, uint64_t hhdm_offset) {
+    if (!hpet || !hpet->valid || hpet->base_address == 0) {
+        kprintf("[hpet] no valid HPET to probe\n");
+        return;
+    }
+    if (hpet->base_address >= 0x100000000ULL) {
+        kprintf("[hpet] base 0x%lx above 4GiB HHDM window (probe skipped)\n",
+                (unsigned long)hpet->base_address);
+        return;
+    }
+
+    volatile uint8_t *base = (volatile uint8_t *)(uintptr_t)(hhdm_offset + hpet->base_address);
+    uint64_t caps = *(volatile uint64_t *)(base + 0x00);
+    uint64_t period_fs = (caps >> 32) & 0xFFFFFFFFu; /* femtoseconds per tick */
+    uint64_t config = *(volatile uint64_t *)(base + 0x10);
+
+    /* Read main counter (offset 0xF0). Enable counter temporarily if needed. */
+    int enabled_by_us = 0;
+    if ((config & 1u) == 0) {
+        *(volatile uint64_t *)(base + 0x10) = config | 1u;
+        enabled_by_us = 1;
+    }
+
+    uint64_t c1 = *(volatile uint64_t *)(base + 0xF0);
+    for (volatile int i = 0; i < 100000; i++) {
+        __asm__ volatile ("pause");
+    }
+    uint64_t c2 = *(volatile uint64_t *)(base + 0xF0);
+
+    if (enabled_by_us) {
+        /* Restore original config (leave disabled if it was disabled). */
+        *(volatile uint64_t *)(base + 0x10) = config;
+    }
+
+    kprintf("[hpet] caps=0x%lx period_fs=%lu (%lu ns/tick) config=0x%lx\n",
+            (unsigned long)caps, (unsigned long)period_fs,
+            (unsigned long)(period_fs / 1000000ULL),
+            (unsigned long)config);
+    kprintf("[hpet] counter=%lu -> %lu (delta=%lu)%s\n",
+            (unsigned long)c1, (unsigned long)c2,
+            (unsigned long)(c2 - c1),
+            (c2 > c1) ? " advancing" : " (not advancing)");
+
+    if (c2 > c1) {
+        kprintf("[selftest] HPET: counter read ok\n");
+    } else {
+        kprintf("[selftest] HPET: counter did not advance (unexpected)\n");
+    }
+}
+
 static void phase4_init(void) {
     kprintf("\n[phase4] initializing hardware/driver foundations...\n");
     device_registry_init();
@@ -563,6 +613,35 @@ static void phase4_init(void) {
     struct madt_info madt;
     k_memset(&madt, 0, sizeof(madt));
     int have_madt = (acpi_parse_madt(&madt) == 0);
+
+    /* Parse HPET/MCFG (informational + basic HPET MMIO probe). */
+    struct acpi_hpet_info hpet_info;
+    k_memset(&hpet_info, 0, sizeof(hpet_info));
+    int have_hpet = (acpi_parse_hpet_table(&hpet_info) == 0);
+    if (have_hpet) {
+        device_register("hpet", DEVICE_TYPE_TIMER, "hpet", 0xFFFF);
+        hpet_probe_counter(&hpet_info, g_boot_info.hhdm_offset);
+    }
+
+    struct acpi_mcfg_info mcfg_info;
+    k_memset(&mcfg_info, 0, sizeof(mcfg_info));
+    int have_mcfg = (acpi_parse_mcfg_table(&mcfg_info) == 0);
+    if (have_mcfg) {
+        device_register("pcie-ecam", DEVICE_TYPE_PCI, "mcfg-ecam", 0xFFFF);
+        /* Use the first segment-0 ECAM window that covers bus 0. */
+        for (size_t i = 0; i < mcfg_info.entry_count; i++) {
+            const struct acpi_mcfg_entry *e = &mcfg_info.entries[i];
+            if (!e->valid) continue;
+            if (e->segment != 0) continue;
+            if (e->start_bus != 0) continue;
+            pci_ecam_configure(e->base_address, e->start_bus, e->end_bus,
+                               g_boot_info.hhdm_offset);
+            break;
+        }
+        if (!pci_ecam_active()) {
+            kprintf("[pci] ECAM not configured (no usable segment-0 bus-0 window)\n");
+        }
+    }
 
     /*
      * Prefer IOAPIC+LAPIC routing when MADT provides an IOAPIC.

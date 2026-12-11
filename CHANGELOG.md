@@ -158,3 +158,16 @@ Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11, `make run-bios-blk` with 1MiB 
 
 Pending:
 - Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT).
+
+### Phase 4 - HPET/MCFG ACPI parsing + ECAM/HPET probe (2026-12-12, implemented/host-tested; QEMU pending)
+
+Added:
+- ACPI HPET table parsing (`acpi_parse_hpet` / `acpi_parse_hpet_table`): extracts base address, comparator count, 64-bit counter capability, legacy-replacement flag, vendor/minimum tick.
+- ACPI MCFG table parsing (`acpi_parse_mcfg` / `acpi_parse_mcfg_table`): extracts PCIe ECAM/MMCONFIG windows (base, segment, bus range).
+- PCI ECAM/MMCONFIG config-access path (`pci_ecam_configure`): uses MMIO ECAM for config reads/writes when an MCFG segment-0 bus-0 window is available (falls back to legacy 0xCF8/0xCFC port I/O otherwise).
+- Boot-time HPET/MCFG discovery/logging in Phase 4 init: registers `hpet`/`pcie-ecam` devices when present and performs a read-only HPET main-counter probe (`[hpet] ...`, `[selftest] HPET: counter read ok` when advancing).
+- Host test: `tests/host/test_acpi_tables.c` (HPET/MCFG parser cases).
+
+Pending:
+- QEMU runtime verification of HPET/MCFG/ECAM boot logs and HPET counter probe.
+- Remaining Phase 4 scope (USB/network architecture, broader ACPI table use beyond MADT/HPET/MCFG, HPET timer programming).
