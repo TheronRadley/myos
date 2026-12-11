@@ -23,7 +23,8 @@ static void out_str(kputc_fn putc, void *ctx, const char *s) {
     }
 }
 
-static void out_uint(kputc_fn putc, void *ctx, uint64_t val, unsigned base, int upper) {
+
+static void out_uint_padded(kputc_fn putc, void *ctx, uint64_t val, unsigned base, int upper, int width, int zero_pad) {
     char buf[65];
     k_utoa(val, buf, sizeof(buf), base);
     if (upper) {
@@ -33,12 +34,31 @@ static void out_uint(kputc_fn putc, void *ctx, uint64_t val, unsigned base, int 
             }
         }
     }
+    size_t len = k_strlen(buf);
+    char padch = zero_pad ? '0' : ' ';
+    for (size_t n = len; (int)n < width; n++) {
+        out_char(putc, ctx, padch);
+    }
     out_str(putc, ctx, buf);
 }
 
-static void out_int(kputc_fn putc, void *ctx, int64_t val) {
+static void out_int_padded(kputc_fn putc, void *ctx, int64_t val, int width, int zero_pad) {
     char buf[32];
     k_itoa(val, buf, sizeof(buf));
+    size_t len = k_strlen(buf);
+    /* handle sign with zero padding */
+    if (zero_pad && buf[0] == '-') {
+        out_char(putc, ctx, '-');
+        for (size_t n = len - 1; (int)n < width - 1; n++) {
+            out_char(putc, ctx, '0');
+        }
+        out_str(putc, ctx, buf + 1);
+        return;
+    }
+    char padch = zero_pad ? '0' : ' ';
+    for (size_t n = len; (int)n < width; n++) {
+        out_char(putc, ctx, padch);
+    }
     out_str(putc, ctx, buf);
 }
 
@@ -58,6 +78,20 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
         if (fmt[i] == '\0') {
             out_char(putc, ctx, '%');
             break;
+        }
+
+        /* Flags */
+        int zero_pad = 0;
+        while (fmt[i] == '0') {
+            zero_pad = 1;
+            i++;
+        }
+
+        /* Width */
+        int width = 0;
+        while (fmt[i] >= '0' && fmt[i] <= '9') {
+            width = width * 10 + (fmt[i] - '0');
+            i++;
         }
 
         /* Length modifier */
@@ -90,6 +124,9 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
             }
             case 's': {
                 const char *s = va_arg(ap, const char *);
+                if (s == NULL) s = "(null)";
+                size_t len = k_strlen(s);
+                for (size_t n = len; (int)n < width; n++) out_char(putc, ctx, ' ');
                 out_str(putc, ctx, s);
                 break;
             }
@@ -99,7 +136,7 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
                 if (is_long_long) v = va_arg(ap, long long);
                 else if (is_long) v = va_arg(ap, long);
                 else v = va_arg(ap, int);
-                out_int(putc, ctx, v);
+                out_int_padded(putc, ctx, v, width, zero_pad);
                 break;
             }
             case 'u': {
@@ -107,7 +144,7 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
                 if (is_long_long) v = va_arg(ap, unsigned long long);
                 else if (is_long) v = va_arg(ap, unsigned long);
                 else v = va_arg(ap, unsigned int);
-                out_uint(putc, ctx, v, 10, 0);
+                out_uint_padded(putc, ctx, v, 10, 0, width, zero_pad);
                 break;
             }
             case 'x': {
@@ -115,7 +152,7 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
                 if (is_long_long) v = va_arg(ap, unsigned long long);
                 else if (is_long) v = va_arg(ap, unsigned long);
                 else v = va_arg(ap, unsigned int);
-                out_uint(putc, ctx, v, 16, 0);
+                out_uint_padded(putc, ctx, v, 16, 0, width, zero_pad);
                 break;
             }
             case 'X': {
@@ -123,7 +160,7 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
                 if (is_long_long) v = va_arg(ap, unsigned long long);
                 else if (is_long) v = va_arg(ap, unsigned long);
                 else v = va_arg(ap, unsigned int);
-                out_uint(putc, ctx, v, 16, 1);
+                out_uint_padded(putc, ctx, v, 16, 1, width, zero_pad);
                 break;
             }
             case 'p': {
@@ -142,6 +179,8 @@ void kvprintf(kputc_fn putc, void *ctx, const char *fmt, va_list ap) {
             default:
                 /* Unknown specifier: print literally to aid debugging. */
                 out_char(putc, ctx, '%');
+                if (zero_pad) out_char(putc, ctx, '0');
+                /* width not printed back perfectly, but aids debugging */
                 if (is_long) out_char(putc, ctx, 'l');
                 if (is_long_long) out_char(putc, ctx, 'l');
                 out_char(putc, ctx, spec);

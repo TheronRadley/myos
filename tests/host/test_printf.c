@@ -48,6 +48,12 @@ TEST(test_snprintf_truncates) {
     ASSERT_EQ_STR(buf, "hello");
 }
 
+TEST(test_snprintf_width_zero_pad) {
+    char buf[64];
+    ksnprintf(buf, sizeof(buf), "%02x:%02x.%u vendor=%04x device=%04x", 0x00u, 0x1fu, 3u, 0x8086u, 0x1234u);
+    ASSERT_EQ_STR(buf, "00:1f.3 vendor=8086 device=1234");
+}
+
 TEST(test_snprintf_zero_size) {
     char buf[4] = {'X','Y','Z','W'};
     /* Should not crash or write. */
@@ -63,6 +69,7 @@ int main(void) {
     RUN(test_snprintf_percent_and_char);
     RUN(test_snprintf_null_string);
     RUN(test_snprintf_truncates);
+    RUN(test_snprintf_width_zero_pad);
     RUN(test_snprintf_zero_size);
     return test_summary("test_printf");
 }
