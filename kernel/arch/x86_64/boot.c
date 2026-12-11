@@ -35,6 +35,7 @@
 #include <kernel/rtc.h>
 #include <kernel/pci.h>
 #include <kernel/acpi.h>
+#include <kernel/vga_text.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -608,6 +609,10 @@ void kmain(void) {
 
     /* Capture boot information from Limine responses. */
     capture_boot_info();
+
+    /* Initialize VGA text-mode console (visible in BIOS/VGA text boot). */
+    vga_text_init(g_boot_info.hhdm_offset);
+    kprintf("[vga] VGA text mode initialized (80x25 @ 0xB8000 via HHDM)\n");
 
     /* Print diagnostics to serial and console. */
     print_boot_diagnostics();

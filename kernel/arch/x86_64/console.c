@@ -15,6 +15,7 @@
 #include <kernel/console.h>
 #include <kernel/string.h>
 #include <kernel/font8x8_basic.h>
+#include <kernel/vga_text.h>
 
 #define FONT_W 8
 #define FONT_H 8
@@ -179,6 +180,9 @@ static void newline(void) {
 }
 
 void console_putc(char c) {
+    /* Mirror to VGA text backend when available (even if framebuffer is not). */
+    vga_text_putc(c);
+
     if (!g_fb_ready) {
         return;
     }
@@ -194,7 +198,13 @@ void console_putc(char c) {
     if (c == '\t') {
         uint32_t next = (g_cur_col + 4u) & ~3u;
         while (g_cur_col < next) {
-            console_putc(' ');
+            /* space will also mirror to VGA again via recursion; avoid double-mirror by
+             * calling framebuffer draw directly */
+            draw_glyph(' ', g_cur_col, g_cur_row);
+            g_cur_col++;
+            if (g_cur_col >= g_cols) {
+                newline();
+            }
         }
         return;
     }

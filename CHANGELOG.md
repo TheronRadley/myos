@@ -96,6 +96,7 @@ Added:
 - PS/2 keyboard driver (`kernel/arch/x86_64/keyboard.c`): IRQ1 handler, set 1 scancode mapping, key-event ring buffer.
 - `inw/outw/inl/outl` port I/O helpers in `kernel/include/kernel/io.h`.
 - Phase 4 boot-path diagnostics and `MYOS: phase4 ok` marker.
+- VGA text mode console driver (`0xB8000`, 80x25) mirrored from console output; BIOS-boot QEMU targets (`run-bios`/`run-bios-headless`) and Limine BIOS stage install in image build (visible in BIOS/VGA text boot; under UEFI GOP the framebuffer console remains the displayed output).
 
 Pending:
 - QEMU runtime verification for this slice.
