@@ -549,6 +549,9 @@ static void phase3_init(void) {
 /* Phase 4 init                                                               */
 /* -------------------------------------------------------------------------- */
 
+static struct acpi_fadt_info g_fadt_info;
+static int g_have_fadt = 0;
+
 static void hpet_probe_counter(const struct acpi_hpet_info *hpet, uint64_t hhdm_offset) {
     if (!hpet || !hpet->valid || hpet->base_address == 0) {
         kprintf("[hpet] no valid HPET to probe\n");
@@ -643,22 +646,21 @@ static void phase4_init(void) {
         }
     }
 
-    struct acpi_fadt_info fadt_info;
-    k_memset(&fadt_info, 0, sizeof(fadt_info));
-    int have_fadt = (acpi_parse_fadt_table(&fadt_info) == 0);
-    if (have_fadt) {
+    k_memset(&g_fadt_info, 0, sizeof(g_fadt_info));
+    g_have_fadt = (acpi_parse_fadt_table(&g_fadt_info) == 0);
+    if (g_have_fadt) {
         device_register("fadt", DEVICE_TYPE_ACPI, "acpi-fadt", 0xFFFF);
-        if (fadt_info.pm_tmr_blk != 0 && fadt_info.pm_tmr_len >= 4) {
-            uint32_t t1 = inl((uint16_t)fadt_info.pm_tmr_blk);
+        if (g_fadt_info.pm_tmr_blk != 0 && g_fadt_info.pm_tmr_len >= 4) {
+            uint32_t t1 = inl((uint16_t)g_fadt_info.pm_tmr_blk);
             for (volatile int i = 0; i < 100000; i++) {
                 __asm__ volatile ("pause");
             }
-            uint32_t t2 = inl((uint16_t)fadt_info.pm_tmr_blk);
-            uint32_t mask = (fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 0xFFFFFFFFu : 0x00FFFFFFu;
+            uint32_t t2 = inl((uint16_t)g_fadt_info.pm_tmr_blk);
+            uint32_t mask = (g_fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 0xFFFFFFFFu : 0x00FFFFFFu;
             uint32_t delta = (t2 - t1) & mask;
             kprintf("[acpi] PM timer: port=0x%x bits=%u t1=0x%x t2=0x%x delta=%u%s\n",
-                    (unsigned)fadt_info.pm_tmr_blk,
-                    (fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 32u : 24u,
+                    (unsigned)g_fadt_info.pm_tmr_blk,
+                    (g_fadt_info.flags & ACPI_FADT_TMR_VAL_EXT) ? 32u : 24u,
                     (unsigned)t1, (unsigned)t2, (unsigned)delta,
                     (delta > 0) ? " advancing" : " (not advancing)");
             if (delta > 0) {
@@ -787,9 +789,86 @@ static void phase4_init(void) {
     }
 }
 
-static void keyboard_echo_loop(void) {
-    kprintf("\n[kbd] Interactive keyboard echo (PS/2). Type to see characters; ESC to halt.\n");
-    kprintf("[kbd] (In graphical QEMU window, focus the window and type.)\n> ");
+static void cmd_help(void) {
+    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci reboot halt\n");
+}
+
+static void cmd_meminfo(void) {
+    uint64_t total = pmm_total_frames();
+    uint64_t freef = pmm_free_frame_count();
+    uint64_t usedf = (total >= freef) ? (total - freef) : 0;
+    kprintf("pmm: total=%lu frames (%lu MiB) free=%lu (%lu MiB) used=%lu (%lu MiB)\n",
+            (unsigned long)total, (unsigned long)((total * 4096ULL) / (1024ULL * 1024ULL)),
+            (unsigned long)freef, (unsigned long)((freef * 4096ULL) / (1024ULL * 1024ULL)),
+            (unsigned long)usedf, (unsigned long)((usedf * 4096ULL) / (1024ULL * 1024ULL)));
+    kprintf("heap: total=%lu bytes free=%lu bytes used=%lu bytes\n",
+            (unsigned long)heap_total_bytes(),
+            (unsigned long)heap_free_bytes(),
+            (unsigned long)heap_used_bytes());
+}
+
+static void cmd_lspci(void) {
+    size_t n = pci_device_count();
+    kprintf("pci devices: %lu\n", (unsigned long)n);
+    for (size_t i = 0; i < n; i++) {
+        const struct pci_device *d = pci_get_device(i);
+        if (!d) continue;
+        kprintf(" %02x:%02x.%u vendor=%04x device=%04x class=%02x/%02x irq=%u\n",
+                (unsigned)d->bus, (unsigned)d->slot, (unsigned)d->func,
+                (unsigned)d->vendor_id, (unsigned)d->device_id,
+                (unsigned)d->class_code, (unsigned)d->subclass,
+                (unsigned)d->irq_line);
+    }
+}
+
+static int streq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        if (*a != *b) return 0;
+        a++; b++;
+    }
+    return *a == *b;
+}
+
+static void run_debug_command(const char *cmd) {
+    if (!cmd || cmd[0] == '\0') return;
+    if (streq(cmd, "help")) {
+        cmd_help();
+    } else if (streq(cmd, "clear")) {
+        console_clear();
+        vga_text_clear();
+    } else if (streq(cmd, "ticks")) {
+        kprintf("pit ticks: %lu (100 Hz)\n", (unsigned long)pit_ticks());
+    } else if (streq(cmd, "uptime")) {
+        uint64_t t = pit_ticks();
+        kprintf("uptime: %lu.%02lu s (%lu ticks @ 100Hz)\n",
+                (unsigned long)(t / 100ULL),
+                (unsigned long)(t % 100ULL),
+                (unsigned long)t);
+    } else if (streq(cmd, "mem")) {
+        cmd_meminfo();
+    } else if (streq(cmd, "pci") || streq(cmd, "lspci")) {
+        cmd_lspci();
+    } else if (streq(cmd, "lsdev")) {
+        device_dump();
+    } else if (streq(cmd, "reboot")) {
+        kprintf("Rebooting...\n");
+        acpi_reset(g_have_fadt ? &g_fadt_info : NULL);
+    } else if (streq(cmd, "halt")) {
+        kprintf("Halting.\n");
+        for (;;) { __asm__ volatile ("cli; hlt"); }
+    } else {
+        kprintf("unknown command: %s (try 'help')\n", cmd);
+    }
+}
+
+static void kernel_debug_prompt(void) {
+    char line[128];
+    size_t len = 0;
+    line[0] = '\0';
+
+    kprintf("\n[dbg] Kernel debug prompt (minimal). Type 'help' for commands; ESC to halt.\n");
+    kprintf("[dbg] (In graphical QEMU window, focus the window and type.)\nmyos> ");
     __asm__ volatile ("sti");
     for (;;) {
         __asm__ volatile ("hlt");
@@ -797,34 +876,35 @@ static void keyboard_echo_loop(void) {
         while (keyboard_poll(&ev)) {
             if (!ev.pressed) continue;
             if (ev.key == KEY_ESCAPE) {
-                kprintf("\n[kbd] ESC pressed. Halting.\n");
+                kprintf("\n[dbg] ESC pressed. Halting.\n");
                 return;
             }
             if (ev.key == KEY_ENTER) {
-                kprintf("\n> ");
+                kprintf("\n");
+                line[len] = '\0';
+                run_debug_command(line);
+                len = 0;
+                line[0] = '\0';
+                kprintf("myos> ");
                 continue;
             }
             if (ev.key == KEY_BACKSPACE) {
-                kprintf("\b");
+                if (len > 0) {
+                    len--;
+                    line[len] = '\0';
+                    kprintf("\b");
+                }
                 continue;
             }
             if (ev.key >= 0x20 && ev.key <= 0x7E) {
-                char c = (char)ev.key;
-                kprintf("%c", c);
+                if (len + 1 < sizeof(line)) {
+                    line[len++] = (char)ev.key;
+                    line[len] = '\0';
+                    kprintf("%c", (char)ev.key);
+                }
                 continue;
             }
-            /* Non-printable special key: show a short tag. */
-            if (ev.key >= KEY_F1 && ev.key <= KEY_F12) {
-                kprintf("[F%u]", (unsigned)(ev.key - KEY_F1 + 1));
-            } else if (ev.key == KEY_UP) {
-                kprintf("[UP]");
-            } else if (ev.key == KEY_DOWN) {
-                kprintf("[DOWN]");
-            } else if (ev.key == KEY_LEFT) {
-                kprintf("[LEFT]");
-            } else if (ev.key == KEY_RIGHT) {
-                kprintf("[RIGHT]");
-            }
+            /* ignore other keys */
         }
     }
 }
@@ -867,8 +947,8 @@ void kmain(void) {
     /* Phase 4: hardware/driver foundations + self-tests. */
     phase4_init();
 
-    /* Minimal interactive proof: echo PS/2 keyboard input to VGA/serial. */
-    keyboard_echo_loop();
+    /* Minimal interactive debug prompt (kernel-mode; not Phase 8 shell). */
+    kernel_debug_prompt();
 
     early_puts("Halting (scheduler not implemented yet).\n");
     hcf();

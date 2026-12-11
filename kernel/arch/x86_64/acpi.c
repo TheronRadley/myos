@@ -5,6 +5,7 @@
 #include <kernel/acpi.h>
 #include <kernel/printf.h>
 #include <kernel/string.h>
+#include <kernel/io.h>
 
 static uint64_t g_hhdm = 0;
 static const struct acpi_rsdp_v2 *g_rsdp = NULL;
@@ -499,4 +500,44 @@ int acpi_parse_fadt_table(struct acpi_fadt_info *out) {
         return -1;
     }
     return acpi_parse_fadt(fadt, out);
+}
+
+void acpi_reset(const struct acpi_fadt_info *fadt) {
+    if (fadt && fadt->valid && (fadt->flags & ACPI_FADT_RESET_REG_SUP)) {
+        const struct acpi_gas *r = &fadt->reset_reg;
+        if (r->address_space_id == 1 && r->address <= 0xFFFFu) {
+            /* System I/O space */
+            uint16_t port = (uint16_t)r->address;
+            kprintf("[acpi] reset via FADT reset_reg (io port 0x%x, value 0x%x)\n",
+                    (unsigned)port, (unsigned)fadt->reset_value);
+            outb(port, fadt->reset_value);
+        } else if (r->address_space_id == 0 && r->address != 0 && g_hhdm != 0 &&
+                   r->address < 0x100000000ULL) {
+            /* System memory space (MMIO) */
+            volatile uint8_t *mmio = (volatile uint8_t *)(uintptr_t)(g_hhdm + r->address);
+            kprintf("[acpi] reset via FADT reset_reg (mmio 0x%lx, value 0x%x)\n",
+                    (unsigned long)r->address, (unsigned)fadt->reset_value);
+            *mmio = fadt->reset_value;
+        } else {
+            kprintf("[acpi] FADT reset_reg unsupported (space=%u addr=0x%lx)\n",
+                    (unsigned)r->address_space_id, (unsigned long)r->address);
+        }
+    } else {
+        kprintf("[acpi] FADT reset not available\n");
+    }
+
+    /* Fallback: keyboard controller pulse reset */
+    kprintf("[acpi] reset fallback: 8042 pulse\n");
+    outb(0x64, 0xFE);
+
+    /* Fallback: triple fault */
+    kprintf("[acpi] reset fallback: triple fault\n");
+    struct {
+        uint16_t limit;
+        uint64_t base;
+    } __attribute__((packed)) null_idt = {0, 0};
+    __asm__ volatile ("lidt %0; int $0x03" :: "m"(null_idt));
+    for (;;) {
+        __asm__ volatile ("hlt");
+    }
 }

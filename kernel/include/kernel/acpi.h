@@ -180,4 +180,7 @@ int acpi_parse_fadt(const struct acpi_sdt_header *fadt, struct acpi_fadt_info *o
 /* Convenience: find FADT table via ACPI and parse it. */
 int acpi_parse_fadt_table(struct acpi_fadt_info *out);
 
+/* Attempt ACPI reset via FADT reset register. Returns only on failure. */
+void acpi_reset(const struct acpi_fadt_info *fadt);
+
 #endif /* MYOS_KERNEL_ACPI_H */

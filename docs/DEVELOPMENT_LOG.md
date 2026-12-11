@@ -519,3 +519,20 @@ Key serial evidence (user-provided):
 ### Status
 - FADT parsing and ACPI PM timer probe are **QEMU-verified** (OVMF + BIOS/SeaBIOS).
 - Remaining Phase 4 scope still pending: USB/network architecture, broader ACPI use (HPET timer programming, ACPI reset action, AML/power management).
+
+## 2026-12-12 — Kernel debug prompt + ACPI reset helper (host-tested)
+
+### Goal
+- Improve post-boot interactivity (beyond raw key echo) and expose an ACPI reset path using already-parsed FADT reset info.
+
+### Implemented
+- `acpi_reset()` in `kernel/arch/x86_64/acpi.c`: attempts FADT reset register (I/O or MMIO) when advertised; falls back to 8042 pulse and triple-fault.
+- Replaced the minimal keyboard echo loop with a small kernel-mode debug prompt (`myos>`) supporting: `help`, `clear`, `ticks`, `uptime`, `mem`, `pci`/`lspci`, `lsdev`, `reboot`, `halt` (ESC also halts).
+- Kept the prompt serial+VGA/console visible; this is a kernel debug monitor, not the Phase 8 user-space shell.
+
+### Verification
+- `make -j4` PASS.
+- `make test` PASS (host tests unchanged).
+
+### Notes / pending
+- QEMU runtime verification pending (manual): confirm prompt appears, commands work, and `reboot` resets via FADT/8042 fallback.
