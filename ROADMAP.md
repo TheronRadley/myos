@@ -20,9 +20,9 @@ Statuses are not interchangeable. "Implemented" does not mean "tested" or "verif
 
 ## Current milestone
 
-- **Active phase:** Phase 1 (Bootloader and Kernel Entry) — in development (runtime boot verification blocked by missing QEMU/OVMF)
-- **Last completed phase:** Phase 0 — VERIFIED (foundation scope; see limitations)
-- **Repository state:** builds a minimal freestanding x86_64 kernel ELF; host-side + image-builder tests pass; real bootable GPT+FAT32 UEFI image builds with Limine v8.x-binary; QEMU boot not yet runtime-verified in this environment (no `qemu-system-x86_64`/OVMF).
+- **Active phase:** Phase 2 (CPU Architecture and Interrupts) — next to execute
+- **Last completed phase:** Phase 1 — VERIFIED (QEMU/OVMF UEFI boot + serial diagnostics confirmed; see dev log)
+- **Repository state:** builds a minimal freestanding x86_64 kernel ELF; host-side + image-builder tests pass; real bootable GPT+FAT32 UEFI image boots in QEMU (UEFI+Limine) and prints boot diagnostics + `MYOS: boot ok`.
 
 ## Phase plan
 
@@ -53,7 +53,7 @@ Known blockers carried forward:
 - `nasm` not installed; x86_64 assembly uses GNU `as` (GAS) syntax, which is fully capable.
 
 ### Phase 1 — Bootloader and Kernel Entry
-**Status:** IN DEVELOPMENT (code + image pipeline complete; QEMU boot verification blocked)
+**Status:** VERIFIED (2026-12-10, user-provided QEMU/OVMF serial log on WSL2/Windows 11)
 
 Scope:
 - [x] Limine bootloader integration (v8.x-binary fetched from GitHub; `BOOTX64.EFI` confirmed present)
@@ -70,12 +70,11 @@ Scope:
 - [x] Bootable image generation (`make image`) — VERIFIED (image built with real Limine BOOTX64.EFI; FAT32 contents inspected; kernel SHA256 matches build)
 - [x] QEMU run script (`make run` / `make run-headless`) — requires QEMU/OVMF
 - [x] QEMU smoke test script (`tests/integration/qemu_smoke.py` + `make qemu-smoke`) — ready; skips gracefully when QEMU/OVMF missing
-- [ ] Boot in QEMU via UEFI + Limine (**BLOCKED**: no `qemu-system-x86_64`/OVMF in environment)
-- [ ] Verify diagnostic output in QEMU (**BLOCKED**)
-- [ ] Invalid boot configuration tests (**BLOCKED**)
+- [x] Boot in QEMU via UEFI + Limine — VERIFIED (Limine 8.7.0 loaded kernel, base revision 2, 5 requests)
+- [x] Verify diagnostic output in QEMU — VERIFIED (serial log shows bootloader, phys/virt base, HHDM, memory map, `MYOS: boot ok`)
+- [ ] Invalid boot configuration tests (deferred follow-up)
 
-Acceptance criteria (phase): OS boots in QEMU through UEFI, enters the actual kernel, reads boot information, and prints verifiable diagnostic output.
-Current blocker: B-001/B-002. Runtime evidence is required before marking VERIFIED.
+Acceptance criteria (phase): OS boots in QEMU through UEFI, enters the actual kernel, reads boot information, and prints verifiable diagnostic output. **MET** (user-provided QEMU serial log).
 
 ### Phase 2 — CPU Architecture and Interrupts
 **Status:** NOT STARTED

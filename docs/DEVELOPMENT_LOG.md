@@ -110,3 +110,22 @@ make run-headless
 3. Fix any runtime boot issues discovered.
 4. Add negative/invalid-config boot test cases (bad config path / missing kernel) where practical.
 5. Mark Phase 1 VERIFIED only with runtime evidence, then start Phase 2 (GDT/IDT/exceptions/IRQs).
+
+## 2026-12-10 — Phase 1 boot verification (user-provided evidence)
+
+### Evidence
+- User ran MyOS in QEMU (UEFI/OVMF, headless serial) on Windows 11 + WSL2 Ubuntu.
+- Serial log confirmed:
+  - Limine 8.7.0 loaded `boot():/boot/limine/kernel.elf`
+  - Physical base `0xfe0e000`, virtual base `0xffffffff80000000`, entry `0xffffffff80001000`
+  - Base revision 2, 5 requests, HHDM top `0x100000000`
+  - Kernel serial initialized, boot info printed (bootloader, addresses, HHDM, memory map)
+  - `MYOS: boot ok` then halt
+
+### Fix applied during verification
+- Renamed boot config to `limine.conf` (new Limine v8 format filename) and added minimal FAT32 LFN support in `tools/build/make_image.py`.
+- Reason: Limine v8 warns/delays when a `.cfg` filename is used with the new config format; in headless QEMU the key-dismiss prompt was not dismissible via terminal stdin.
+
+### Status
+- Phase 1 acceptance criteria met (UEFI boot + kernel entry + boot info diagnostics verified).
+- Remaining small follow-up: invalid boot-config negative tests.

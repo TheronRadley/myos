@@ -14,9 +14,9 @@ verified are described as complete.
 
 ## Current status
 
-- **Phase:** Phase 1 — Bootloader and Kernel Entry (in progress; image pipeline built, QEMU runtime verification blocked)
-- **Kernel:** minimal freestanding x86_64 skeleton (builds, links, ELF-verified)
-- **Boot:** Limine v8 UEFI boot path implemented in code; real bootable GPT+FAT32 image builds (not yet runtime-verified in QEMU in this environment)
+- **Phase:** Phase 1 — VERIFIED (UEFI boot + kernel diagnostics confirmed in QEMU). Phase 2 next.
+- **Kernel:** minimal freestanding x86_64 skeleton (builds, links, ELF-verified, boots in QEMU)
+- **Boot:** Limine v8 UEFI boot path works; serial diagnostics print bootloader/memory map and `MYOS: boot ok`
 - **User space:** not started
 - **Persistent storage:** not started
 - **Networking:** not started
