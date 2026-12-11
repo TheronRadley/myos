@@ -96,6 +96,7 @@ KERNEL_C_SRCS := \
 	kernel/core/sched.c \
 	kernel/core/process.c \
 	kernel/core/syscall.c \
+	kernel/core/vfs.c \
 	kernel/lib/string.c \
 	kernel/lib/printf.c
 
@@ -118,7 +119,8 @@ HOST_TEST_SRCS := \
 	tests/host/test_device.c \
 	tests/host/test_madt.c \
 	tests/host/test_acpi_tables.c \
-	tests/host/test_block.c
+	tests/host/test_block.c \
+	tests/host/test_vfs.c
 
 HOST_TEST_BINS := $(patsubst tests/host/%.c,$(TEST_BUILD_DIR)/%,$(HOST_TEST_SRCS))
 
@@ -211,6 +213,10 @@ $(TEST_BUILD_DIR)/test_acpi_tables: tests/host/test_acpi_tables.c kernel/arch/x8
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 
 $(TEST_BUILD_DIR)/test_block: tests/host/test_block.c kernel/core/block.c kernel/lib/string.c kernel/lib/printf.c
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -o $@ $^
+
+$(TEST_BUILD_DIR)/test_vfs: tests/host/test_vfs.c kernel/core/vfs.c kernel/lib/string.c
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -o $@ $^
 

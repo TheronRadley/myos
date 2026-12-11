@@ -20,7 +20,16 @@ Added:
 - Task<->process linkage groundwork: scheduler-created kernel threads get process records/PIDs (`task.pid`), `tasks` shows PID, task exit marks owning process zombie.
 - Syscall ABI/dispatch groundwork: `kernel/include/kernel/syscall.h` + `kernel/core/syscall.c` (syscall IDs + kernel-side dispatch for `debug_write/exit/yield/getpid/sleep_ticks`; no ring-3 entry yet), initialized at boot.
 
+### Phase 6 - VFS/ramfs groundwork (2026-12-12, code/tests only; needs QEMU confirmation)
+
+Added:
+- Minimal in-memory VFS/ramfs (`kernel/include/kernel/vfs.h`, `kernel/core/vfs.c`): root filesystem, mkdir/create/lookup/read/write/readdir/unlink/stat, and FD-style open/close/read/write/seek.
+- Boot-time ramfs seed (`/bin`, `/etc`, `/dev`, `/tmp`, `/etc/motd`) and `ls` debug command in kernel prompt.
+- Host-side VFS test (`tests/host/test_vfs.c`) covering init/mkdir/lookup/read-write/FD/readdir/stat/unlink.
+
 Known limitations / verification:
+- Host build + host tests pass (including `test_vfs`).
+- No QEMU runtime confirmation in this sandbox for the boot-time ramfs/`ls` command.
 - Host build + host tests pass (`make clean && make -j4 && make test`) in this environment.
 - No QEMU/OVMF available here; the console interleaving fix and new scheduler/process groundwork are **not QEMU-verified** in this session.
 

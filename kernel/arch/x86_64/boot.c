@@ -42,6 +42,7 @@
 #include <kernel/sched.h>
 #include <kernel/process.h>
 #include <kernel/syscall.h>
+#include <kernel/vfs.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -793,7 +794,7 @@ static void phase4_init(void) {
 }
 
 static void cmd_help(void) {
-    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci ps tasks reboot halt\n");
+    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci ps tasks ls reboot halt\n");
 }
 
 static void cmd_meminfo(void) {
@@ -858,6 +859,8 @@ static void run_debug_command(const char *cmd) {
         process_dump();
     } else if (streq(cmd, "tasks")) {
         sched_dump();
+    } else if (streq(cmd, "ls")) {
+        vfs_dump();
     } else if (streq(cmd, "reboot")) {
         kprintf("Rebooting...\n");
         acpi_reset(g_have_fadt ? &g_fadt_info : NULL);
@@ -977,6 +980,22 @@ void kmain(void) {
 
     /* Syscall ABI groundwork (dispatch table / IDs only; no ring-3 entry yet). */
     syscall_init();
+
+    /* VFS/ramfs groundwork (Phase 6 bootstrap). */
+    vfs_init();
+    /* Seed a tiny in-memory root filesystem (initramfs groundwork). */
+    vfs_mkdir("/bin");
+    vfs_mkdir("/etc");
+    vfs_mkdir("/dev");
+    vfs_mkdir("/tmp");
+    {
+        vfs_node_t *motd = vfs_create("/etc/motd");
+        if (motd) {
+            const char *msg = "Welcome to MyOS (ramfs)\n";
+            size_t nw = 0;
+            (void)vfs_write(motd, 0, msg, k_strlen(msg), &nw);
+        }
+    }
 
     /* Phase 5 groundwork: minimal scheduler + kernel threads demo. */
     sched_init();

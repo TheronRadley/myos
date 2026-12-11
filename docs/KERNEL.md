@@ -140,3 +140,15 @@ Boot markers:
 - APIC timer not implemented. HPET is parsed/probed (read-only counter check) but not used as a timer interrupt source.
 - The interrupt frame currently covers ring-0 entries (no user-mode SS/RSP capture). User-mode support will extend this in Phase 7.
 - VGA text mode is visible in BIOS/SeaBIOS boots; under UEFI/GOP the framebuffer console is the visible display.
+
+## Phase 6 groundwork (VFS/ramfs, code-tested)
+
+Minimal in-memory ramfs/VFS groundwork exists (`kernel/core/vfs.c`, `kernel/include/kernel/vfs.h`):
+
+- root ramfs initialization at boot (`vfs_init()`)
+- path lookup, mkdir/create, read/write, readdir, unlink, stat
+- small kernel-global FD layer (open/close/read/write/seek/stat)
+- boot-time seed dirs/files (`/bin`, `/etc`, `/dev`, `/tmp`, `/etc/motd`)
+- debug prompt command `ls` dumps the ramfs tree
+
+Host-side logic is covered by `tests/host/test_vfs.c` (passes in this environment). QEMU runtime confirmation for the boot-time `ls`/ramfs path is still pending (no QEMU/OVMF in sandbox). No mount table, no real disk-backed filesystem, no initramfs loader, no permissions model yet.

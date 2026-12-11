@@ -210,9 +210,22 @@ Pending:
 Acceptance criteria (phase target): not met (groundwork only).
 
 ### Phase 6 — Filesystem and Storage
-**Status:** NOT STARTED
+**Status:** IN DEVELOPMENT (groundwork started 2026-12-12)
 
 Planned scope: VFS, initramfs, FAT32, ext2 (later), block device integration, mount management, file permissions/metadata.
+
+Completed groundwork:
+- [x] Minimal in-memory VFS/ramfs core (`kernel/core/vfs.c`, `kernel/include/kernel/vfs.h`): root mount, mkdir/create/lookup/read/write/readdir/unlink/stat, FD-style open/close/read/write/seek/stat
+- [x] Boot-time ramfs seed (`/bin`, `/etc`, `/dev`, `/tmp`, `/etc/motd`) and debug `ls` command
+- [x] Host-side VFS unit test (`tests/host/test_vfs.c`) — PASS
+
+Pending:
+- [ ] Real VFS mount table / node ops abstraction for multiple FS backends
+- [ ] initramfs packaging/loading from boot modules
+- [ ] FAT32 driver (read/write) over block device
+- [ ] Block-device integration beyond virtio-blk proof read
+- [ ] File permissions/metadata/ownership model
+- [ ] Persistence + fsck/recovery hooks
 
 ### Phase 7 — User Space, System Calls, and Libraries
 **Status:** NOT STARTED
