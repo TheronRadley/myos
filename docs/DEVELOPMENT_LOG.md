@@ -596,3 +596,25 @@ Key serial evidence (user-provided):
 - Phase 5 scheduler/kernel-thread groundwork is **QEMU-verified** (preemption, sleep, task exit, system stability).
 - Known cosmetic limitation: no console output lock, so task output can interleave with prompt/output.
 - Remaining Phase 5 scope still pending (process model, user mode, syscalls, IPC/signals/resource accounting, scheduler hardening).
+
+## 2026-12-12 — Console output guard + scheduler/process-model groundwork (no QEMU in sandbox)
+
+### Goal
+- Fix the cosmetic garbled console/serial interleaving seen during the QEMU-verified Phase 5 demo by serializing kernel log output.
+- Push Phase 5 groundwork forward (idle task / scheduler cleanup) and start real process-model groundwork toward the Phase 6/7/8 path.
+
+### Implemented
+- **Console output guard** (`kernel/include/kernel/spinlock.h`, `kernel/lib/printf.c`): added a minimal IRQ-save spinlock and wrapped `kprintf` formatting+output in the lock so a preempted task cannot interleave characters mid-line with another task. The lock is single-core friendly (cli/sti + atomic flag) and uses a trylock/no-deadlock fallback for exceptional nested-fault cases.
+- **Scheduler cleanup** (`kernel/core/sched.c`, `kernel/include/kernel/sched.h`): added a minimal idle kernel thread (`idle`, `sti;hlt` loop) as a fallback runnable context; added `sched_dump()` and debug command `tasks` for task inspection.
+- **Process-model groundwork** (`kernel/include/kernel/process.h`, `kernel/core/process.c`, `kernel/arch/x86_64/boot.c`, `Makefile`): added a fixed process table with PID/name/state/kind (`kernel`/future `user`) and a `pml4_phys` placeholder (0 = shared kernel/global mapping). Registered the bootstrap kernel process (PID 0) during boot (`process_init()`), exposed `process_dump()` via debug command `ps`. Not yet wired into scheduler context switching, per-process address spaces, user mode, or syscalls.
+- **Debug prompt** (`kernel/arch/x86_64/boot.c`): help text now includes `ps` and `tasks`.
+
+### Verification
+- `make clean && make -j4` PASS.
+- `make test` PASS (all existing host tests + image builder test).
+
+### Notes / risks / pending
+- **Not QEMU-verified in this session** (no QEMU/OVMF in sandbox): the kprintf lock should eliminate the previously observed garbled interleaving, but needs user-run QEMU confirmation; idle-task/process-dump paths also need runtime confirmation.
+- Process model is identity/metadata groundwork only: no task<->process linkage in scheduler, no per-process CR3/address-space switching, no user-mode ring3 entry, no syscall ABI, no ELF loader.
+- `kprintf` now disables interrupts for the duration of formatting/output (acceptable for debug logging; may increase IRQ latency for long prints).
+- Remaining Phase 5 scope: wire process lifecycle to tasks, address spaces, user-mode entry, syscalls (exit/wait/yield/sleep/fork/exec path), IPC/signals/resource accounting, wait queues/blocking I/O integration.

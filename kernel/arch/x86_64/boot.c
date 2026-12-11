@@ -40,6 +40,7 @@
 #include <kernel/block.h>
 #include <kernel/virtio_blk.h>
 #include <kernel/sched.h>
+#include <kernel/process.h>
 
 extern char __kernel_start[];
 extern char __kernel_end[];
@@ -791,7 +792,7 @@ static void phase4_init(void) {
 }
 
 static void cmd_help(void) {
-    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci reboot halt\n");
+    kprintf("Commands: help clear ticks uptime mem pci lsdev lspci ps tasks reboot halt\n");
 }
 
 static void cmd_meminfo(void) {
@@ -852,6 +853,10 @@ static void run_debug_command(const char *cmd) {
         cmd_lspci();
     } else if (streq(cmd, "lsdev")) {
         device_dump();
+    } else if (streq(cmd, "ps")) {
+        process_dump();
+    } else if (streq(cmd, "tasks")) {
+        sched_dump();
     } else if (streq(cmd, "reboot")) {
         kprintf("Rebooting...\n");
         acpi_reset(g_have_fadt ? &g_fadt_info : NULL);
@@ -965,6 +970,9 @@ void kmain(void) {
 
     /* Phase 4: hardware/driver foundations + self-tests. */
     phase4_init();
+
+    /* Process model groundwork (Phase 5/6 boundary). */
+    process_init();
 
     /* Phase 5 groundwork: minimal scheduler + kernel threads demo. */
     sched_init();

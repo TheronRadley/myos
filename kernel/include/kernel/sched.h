@@ -14,5 +14,6 @@ void sched_yield(void);
 void sched_sleep_ticks(uint64_t ticks);
 void sched_tick(void); /* called from timer IRQ context (after EOI) */
 void sched_exit(void);
+void sched_dump(void);
 
 #endif /* MYOS_KERNEL_SCHED_H */

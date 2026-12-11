@@ -15,7 +15,7 @@ This document records important limitations honestly. It is updated as the proje
 - PMM is a bitmap allocator capped at 4 GiB managed physical range; it uses only Limine USABLE entries and leaves bootloader-reclaimable memory reserved.
 - VMM builds its own PML4 and maps the kernel image + HHDM for the first 4 GiB (2 MiB pages). It is a minimal baseline (no W^X enforcement, no guard pages, no user address-space management, no demand paging).
 - Heap is a simple first-fit/coalescing kmalloc/kfree backed by PMM+VMM; no per-CPU allocator, no slab allocator, no OOM recovery policy beyond NULL/log.
-- No full process model. Phase 5 groundwork exists: minimal round-robin kernel-thread scheduler (preemptive tick hook + cooperative yield/sleep), bootstrap task + demo kernel threads (QEMU-verified 2026-12-11). No user-mode processes/threads, no process lifecycle syscalls, no IPC/signals/resource accounting. No console output locking (thread output can interleave).
+- No full process model. Phase 5 groundwork exists: minimal round-robin kernel-thread scheduler (preemptive tick hook + cooperative yield/sleep), bootstrap task + demo kernel threads (QEMU-verified 2026-12-11). Console output is guarded by a small spinlock/IRQ-save lock in `kprintf` to prevent garbled interleaving (code present; needs QEMU confirmation). Minimal process-model groundwork exists (`process.{h,c}` process table/IDs/kernel-process bootstrap) but is not wired into scheduler context switching or user-mode execution. No user-mode processes/threads, no process lifecycle syscalls, no ELF loader, no IPC/signals/resource accounting.
 - No syscall interface.
 - No user mode.
 - No filesystem.

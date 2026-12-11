@@ -9,6 +9,9 @@
 #include <kernel/serial.h>
 #include <kernel/console.h>
 #include <kernel/string.h>
+#include <kernel/spinlock.h>
+
+static spinlock_t g_kprintf_lock = SPINLOCK_INIT;
 
 static void out_char(kputc_fn putc, void *ctx, char c) {
     putc(c, ctx);
@@ -226,8 +229,11 @@ static void kernel_putc(char c, void *ctx) {
 }
 
 void kprintf(const char *fmt, ...) {
+    uint64_t flags;
+    int got = spin_lock_irqsave(&g_kprintf_lock, &flags);
     va_list ap;
     va_start(ap, fmt);
     kvprintf(kernel_putc, NULL, fmt, ap);
     va_end(ap);
+    spin_unlock_irqrestore(&g_kprintf_lock, got, flags);
 }

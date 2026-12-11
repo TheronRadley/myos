@@ -194,13 +194,17 @@ Completed groundwork:
 - [x] PIT IRQ0 post-EOI scheduler hook (`sched_tick`) in ISR dispatch
 - [x] Demo kernel threads (A/B) to prove scheduling/preemption
 - [x] QEMU runtime verification of scheduler/thread demo — VERIFIED (user-run QEMU BIOS/SeaBIOS, 2026-12-11; interleaved `[task A]`/`[task B]` output, clean exits, no crash)
+- [x] Console output guard (code present, needs QEMU confirmation): `kprintf` IRQ-save spinlock to prevent garbled serial/console interleaving during preemption
+- [x] Idle-task scheduler fallback + `tasks` debug command (`sched_dump`) (code present, needs QEMU confirmation)
+- [x] Process-model groundwork (code present, needs QEMU confirmation): fixed process table (`kernel/core/process.c`, `kernel/include/kernel/process.h`) with PID/name/state/kind/PML4 placeholder, bootstrap kernel process registration, `ps` debug command; not yet wired into scheduler context switching
 
 Pending:
-- [ ] Process model (PID/address space/resource table separation from kernel thread)
-- [ ] User-mode threads/processes (ring 3)
-- [ ] Syscalls for process lifecycle (fork/exec/exit/wait/yield/sleep)
+- [ ] Wire process identity into scheduler/task lifecycle (task->process linkage, per-process accounting)
+- [ ] Real process address-space management (per-process PML4, kernel/user mappings, CR3 switching)
+- [ ] User-mode threads/processes (ring 3), TSS/RSP0 user-entry groundwork
+- [ ] Syscalls for process lifecycle (fork/exec/exit/wait/yield/sleep) and syscall ABI
 - [ ] IPC basics, signals, resource accounting
-- [ ] Scheduler hardening (idle task, priorities, SMP readiness, console locking/output serialization)
+- [ ] Scheduler hardening (priorities, SMP readiness, wait queues/blocking I/O integration)
 
 Acceptance criteria (phase target): not met (groundwork only).
 

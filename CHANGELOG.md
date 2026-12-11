@@ -7,6 +7,21 @@ exists, entries are grouped by date/phase rather than semver releases.
 
 ## [Unreleased]
 
+### Phase 5 - Console output guard + process-model groundwork (2026-12-12, code/tests only; needs QEMU confirmation)
+
+Added:
+- `kernel/include/kernel/spinlock.h`: minimal IRQ-save spinlock primitive for single-core kernel critical sections.
+- `kprintf` now serializes output with the IRQ-save spinlock to prevent garbled serial/console interleaving when kernel threads preempt during logging.
+- Minimal idle kernel task in scheduler as a fallback runnable context.
+- `sched_dump()` and kernel debug command `tasks` for scheduler/task inspection.
+- Process-model groundwork: `kernel/include/kernel/process.h` + `kernel/core/process.c` (fixed process table, PID/name/state/kind/PML4 placeholder, bootstrap kernel process registration, `process_dump()`).
+- Kernel debug command `ps` for process-table inspection.
+- `process_init()` wired into boot before scheduler init.
+
+Known limitations / verification:
+- Host build + host tests pass (`make clean && make -j4 && make test`) in this environment.
+- No QEMU/OVMF available here; the console interleaving fix and new scheduler/process groundwork are **not QEMU-verified** in this session.
+
 ### Phase 0 - Project Discovery and Engineering Foundation (2026-12-10)
 
 Added:
