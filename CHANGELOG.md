@@ -201,7 +201,7 @@ Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11):
 Pending:
 - Manual QEMU verification of `reboot` command / ACPI reset path and remaining commands (`pci`/`lsdev`/`ticks`).
 
-### Phase 5 - Scheduler/kernel-thread groundwork (2026-12-12, implemented/host-tested; QEMU pending)
+### Phase 5 - Scheduler/kernel-thread groundwork (2026-12-12, QEMU-verified)
 
 Added:
 - Kernel task/thread structures (`kernel/include/kernel/task.h`, `kernel/include/kernel/sched.h`).
@@ -209,6 +209,11 @@ Added:
 - PIT IRQ0 post-EOI `sched_tick()` hook in `kernel/arch/x86_64/isr.c`.
 - Boot-time scheduler init and two demo kernel threads (`demo-a`, `demo-b`) that print periodic messages before exiting.
 
+Verified (user-run QEMU BIOS/SeaBIOS, 2026-12-11):
+- `[sched] initialized (bootstrap task id=0, timeslice=10 ticks)`
+- `demo-a`/`demo-b` created and interleaved (`[task A] ...`, `[task B] ...` with different tick values)
+- Both tasks exited cleanly (`[sched] task 1 (demo-a) exited`, `[sched] task 2 (demo-b) exited`); no crash.
+
 Notes:
 - This is Phase 5 groundwork only (no processes/address-space separation, no user mode, no process syscalls, no IPC/signals/resource accounting).
-- QEMU runtime verification pending (expected interleaved `[task A]`/`[task B]` messages and usable `myos>` prompt).
+- Output interleaving is expected (no console lock yet).

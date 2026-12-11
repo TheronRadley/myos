@@ -575,3 +575,24 @@ Observed:
 - QEMU runtime verification pending (risk: context-switch/stack-layout bugs, interrupt/preemption races).
 - No process/address-space model, no user-mode threads, no syscall lifecycle APIs, no IPC/signals/resource accounting.
 - Scheduler is single-core, no idle-task abstraction, no priorities, no locking beyond simple cli/sti discipline.
+
+## 2026-12-11 — Phase 5 scheduler/kernel-thread QEMU verification (user-provided evidence)
+
+### Evidence
+- User booted BIOS/SeaBIOS QEMU (`make run-bios-blk`) with the Phase 5 scheduler demo.
+
+Key serial evidence (user-provided):
+- `[sched] initialized (bootstrap task id=0, timeslice=10 ticks)`
+- `[sched] created task 1 'demo-a' rsp=0xffff900000003fe8 stack=0xffff900000000020..0xffff900000004020`
+- `[sched] created task 2 'demo-b' rsp=0xffff900000008008 stack=0xffff900000004040..0xffff900000008040`
+- `[sched] kernel threads created (demo-a/demo-b)`
+- `myos>` prompt appeared, then interleaved task output:
+  - `[task A] hello 0..4` / `[task B] hello 0..4` with increasing tick values
+  - `[sched] task 1 (demo-a) exited`
+  - `[sched] task 2 (demo-b) exited`
+- No crash/triple fault observed.
+
+### Status
+- Phase 5 scheduler/kernel-thread groundwork is **QEMU-verified** (preemption, sleep, task exit, system stability).
+- Known cosmetic limitation: no console output lock, so task output can interleave with prompt/output.
+- Remaining Phase 5 scope still pending (process model, user mode, syscalls, IPC/signals/resource accounting, scheduler hardening).

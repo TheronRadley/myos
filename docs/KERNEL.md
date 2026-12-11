@@ -38,7 +38,7 @@ The kernel is a freestanding x86_64 ELF64 binary. It currently:
 
 It does **not** yet implement: full process model (address spaces/PIDs/resource tables), syscalls, user mode, filesystem, network/USB drivers, APIC timer/HPET timer interrupts, SMP, USB/network stack, or full memory protection policy (W^X/guard pages/OOM hardening beyond basic checks). Block-device support is limited to a minimal virtio-blk legacy PCI proof driver (no partition/filesystem layer). HPET is discovered/probed (counter read) but not programmed as a timer source.
 
-Phase 5 groundwork (host-built, QEMU verification pending): minimal kernel-thread scheduler (`kernel/core/sched.c`) with round-robin preemption via PIT tick, cooperative yield/sleep, and demo kernel threads.
+Phase 5 groundwork (QEMU-verified 2026-12-11): minimal kernel-thread scheduler (`kernel/core/sched.c`) with round-robin preemption via PIT tick, cooperative yield/sleep, and demo kernel threads (interleaved output + clean exits observed).
 
 ## Entry path
 
